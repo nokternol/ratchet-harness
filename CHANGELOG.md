@@ -2,6 +2,23 @@
 
 Ratchet is in alpha until 1.0.0, so a new version may ask you to change something. Newest first. What you must do is under "On each computer" and "In each project". `ratchet init` shows both after an update.
 
+## 0.6.0
+
+- **You can see how a build goes.** `ratchet run` now gives each part's place, such as `[15/20]`, the model, the try, the time, how many faults are left and the first of them. Each pass gives new totals. Parts built earlier are one number, not a line each.
+- **A model is no longer stopped after 30 turns.** It is stopped when it goes in circles, or after 20 minutes. What it has written is then checked. Before, finished work was thrown away unread.
+- **Mutation testing looks only at the lines that changed.** Before, it took all lines from the first change to the last, which could make it run out of time.
+- **When mutation testing runs out of time, the model is not blamed,** and it is not run a second time.
+- **A part that no model can finish is handed back to your agent to investigate,** with its last fault, its code and what waits for it.
+- **The log of each try says how long the model and the checks took.**
+
+### On each computer
+
+- Nothing.
+
+### In each project
+
+- Nothing.
+
 ## 0.5.0
 
 - **Running a plan again is quick.** `ratchet run` remembers which parts passed. If nothing has changed since, it goes straight to the first part that is not built. Before, it ran all your tests again for each finished part.

@@ -23,11 +23,13 @@ import {
 import { runDagHarness } from "./dag-harness.ts";
 import {
 	type Executor,
+	type FileChange,
 	type SliceOutcome,
 	SliceStatus,
 	type TryRecord,
 } from "./execution-types.ts";
 import { oneReply } from "./one-reply.ts";
+import { PACE } from "./pace.ts";
 import { passTogether } from "./pass-together.ts";
 import { PassedSlices, type PassStore } from "./passed-slices.ts";
 import { sliceCheck } from "./slice-check.ts";
@@ -35,8 +37,6 @@ import { SliceSandbox } from "./slice-sandbox.ts";
 import { toolLoop } from "./tool-loop.ts";
 
 const Grade = ComplexityGradeSchema.enum;
-const MAX_TRIAGE_PATCHES = 2;
-const MAX_TURNS = 30;
 
 export interface PlanRun {
 	readonly plan: ExecutionPlan;
@@ -59,8 +59,16 @@ export interface PlanRun {
 	readonly onTestsAdded?: (id: string, files: readonly string[]) => void;
 	/** Where passes are kept for the next run. */
 	readonly passes?: PassStore;
-	/** Tells the user what it is doing. */
-	readonly say?: (line: string) => void;
+	/** Told how many slices are about to be checked, as their tests are there. */
+	readonly onLooking?: (count: number) => void;
+	/** Told which slices need no work. */
+	readonly onReady?: (ids: readonly string[]) => void;
+	/** Told of each slice that is about to be built. */
+	readonly onStart?: (slice: CompiledSlice) => void;
+	/** Told that the tests of a slice, which were not there, now are. */
+	readonly onTestsWritten?: () => void;
+	/** Given the work of a slice that stopped, before it is taken out of the project. */
+	readonly onStopped?: (id: string, work: readonly FileChange[]) => void;
 	readonly onOutcome?: (id: string, outcome: SliceOutcome) => void;
 	/** Told of each try at a slice before the next one starts. */
 	readonly onTry?: (slice: CompiledSlice, record: TryRecord) => void;
@@ -95,7 +103,8 @@ const executorFor = async (
 				mayRead: (path) =>
 					addedTests.includes(path) ||
 					listed.some((glob) => glob === path || matchesPath(path, glob)),
-				maxTurns: MAX_TURNS,
+				idleTurns: PACE.idleTurns,
+				mostMs: PACE.mostTryMs,
 			});
 		}
 		case Grade.T3_ARCHITECTURAL: {
@@ -103,7 +112,8 @@ const executorFor = async (
 			return toolLoop({
 				mayRead: (path) => files.includes(path) || addedTests.includes(path),
 				listFiles: async () => [...files, ...addedTests],
-				maxTurns: MAX_TURNS,
+				idleTurns: PACE.idleTurns,
+				mostMs: PACE.mostTryMs,
 			});
 		}
 	}
@@ -119,7 +129,7 @@ const withTests = async ({
 	plan,
 	repoRoot,
 	prepare,
-	say,
+	onLooking,
 }: PlanRun): Promise<CompiledSlice[]> => {
 	const there = plan.slices.filter(({ harness }) =>
 		harness.readonly_oracle_paths.every((path) =>
@@ -127,7 +137,7 @@ const withTests = async ({
 		),
 	);
 	if (there.length < 2) return [];
-	say?.(`Looking at ${there.length} slices whose tests are there`);
+	onLooking?.(there.length);
 	const ready: CompiledSlice[] = [];
 	for (const slice of there)
 		if ((await prepare?.(slice))?.ok !== false) ready.push(slice);
@@ -141,14 +151,10 @@ const alreadyPassing = async (
 	note: Note,
 ): Promise<readonly CompiledSlice[]> => {
 	const known = (await passed?.recall()) ?? [];
-	if (known.length > 0) {
-		run.say?.("Nothing has changed since the last pass");
-		return known;
-	}
+	if (known.length > 0) return known;
 	const { plan, packFor, runTool, repoRoot, lockName } = run;
 	const ready = await withTests(run);
 	return passTogether(ready, (slices) => {
-		run.say?.(`Checking ${slices.length} slices together`);
 		const { gates, checks } = packFor({
 			runTool,
 			scope: { kind: "all" },
@@ -204,15 +210,24 @@ export const runPlan = async (run: PlanRun) => {
 		whole: () => Promise<GateResult>,
 	) => (passed ? passed.note(slices, whole) : whole());
 
+	const passing = (await alreadyPassing(run, passed, note)).map(({ id }) => id);
+	run.onReady?.(passing);
+	const hasTests = ({ harness }: CompiledSlice) =>
+		harness.readonly_oracle_paths.every((path) =>
+			existsSync(join(repoRoot, path)),
+		);
+
 	return runDagHarness({
 		plan,
-		passing: (await alreadyPassing(run, passed, note)).map(({ id }) => id),
+		passing,
 		...(run.onOutcome ? { onOutcome: run.onOutcome } : {}),
 		build: async (slice, pendingOracles) => {
-			run.say?.(`${slice.id} started`);
+			run.onStart?.(slice);
+			const hadTests = hasTests(slice);
 			const prepared = await run.prepare?.(slice);
 			if (prepared?.ok === false)
 				return { status: SliceStatus.stopped, reason: prepared.problem };
+			if (!hadTests && hasTests(slice)) run.onTestsWritten?.();
 			const known = new Set(await repoFiles(runTool, repoRoot));
 			const {
 				added: addedTests,
@@ -248,8 +263,9 @@ export const runPlan = async (run: PlanRun) => {
 				buildsOn: filesBuiltFor(plan, slice),
 				models: run.modelsFor(slice.complexity),
 				triageModel: run.triageModel,
-				maxTriagePatches: MAX_TRIAGE_PATCHES,
+				maxTriagePatches: PACE.triagePatches,
 				onTry: (record) => run.onTry?.(slice, record),
+				onStopped: (work) => run.onStopped?.(slice.id, work),
 				execute: await executorFor(run, slice, addedTests),
 				curator,
 				advice,

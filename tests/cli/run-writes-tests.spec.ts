@@ -89,8 +89,15 @@ const running = async (
 it("builds a slice whose test was only listed", async () => {
 	const { text, said } = await running(120);
 	expect({ text, said }).toEqual({
-		text: "1 of 1 slices built",
-		said: ["history started", "history passed"],
+		text: expect.stringMatching(/^1 of 1 part built, \d+s$/),
+		said: [
+			"1 part: 0 done",
+			"[1/1] history: builder",
+			expect.stringMatching(/^ {2}its tests written, \d+s$/),
+			expect.stringMatching(
+				/^ {2}1\/3 \d+s passed, \d+s in all\. 1 done, 0 left$/,
+			),
+		],
 	});
 }, 60_000);
 
@@ -119,6 +126,6 @@ it("goes on without a check that the project switches off, and says so", async (
 		"ratchet.config.ts": `import { typescriptPack } from ${JSON.stringify(packs)};\nexport default (setup) => ({ ...typescriptPack(setup), notUsed: ["mutation"] });\n`,
 	});
 	expect(text).toContain(
-		"0 of 1 slices built\nNo mutation check, as this project does without it: history",
+		"\nNo mutation check, as this project does without it: history",
 	);
 }, 60_000);

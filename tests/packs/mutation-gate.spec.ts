@@ -1,6 +1,7 @@
 import { existsSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { TimedOutError } from "../../src/gates/index.ts";
 import { mutationGate } from "../../src/packs/typescript/mutation-gate.ts";
 import { aMutant, aSetup, aTool } from "../support/a-gate.ts";
 import { aRepo, putFile } from "../support/a-repo.ts";
@@ -89,6 +90,19 @@ it("calls stryker broken when it leaves no report", async () => {
 	await expect(
 		mutationGate(aSetup({ runTool, changedLines })).run(aStrykerRepo(), []),
 	).rejects.toThrow("stryker: it gave no report");
+});
+
+it("does not blame the code when stryker runs out of time, nor run it again", async () => {
+	const runTool = async () => {
+		throw new TimedOutError("stryker", "it was stopped after 5 ms");
+	};
+	const failure = await mutationGate(aSetup({ runTool, changedLines }))
+		.run(aStrykerRepo(), [])
+		.catch((error: unknown) => error);
+	expect([failure instanceof TimedOutError, String(failure)]).toEqual([
+		false,
+		expect.stringContaining("ran out of time, though the code passed"),
+	]);
 });
 
 it("passes when no line changed", async () => {

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { CompiledSlice, FailurePacket } from "../core/index.ts";
 import type { GateResult } from "../gates/index.ts";
 import type { SliceBuild } from "./execution-types.ts";
+import { PACE } from "./pace.ts";
 
 /** Adds a test file for what the slice's tests let through, and gives its path. Nothing, when there is no more to add. */
 export type AddTests = (
@@ -10,8 +11,6 @@ export type AddTests = (
 	survivors: FailurePacket,
 	tests: readonly string[],
 ) => Promise<string | undefined>;
-
-const MOST_ROUNDS = 3;
 
 /** A builder may not change its tests, so a mutant that they let through is first a fault of the tests. */
 export const checkWithGapsClosed = (
@@ -28,7 +27,7 @@ export const checkWithGapsClosed = (
 	const asAdded = new Map<string, string | undefined>();
 	let rounds = 0;
 	const closeOne = async (survivors: FailurePacket): Promise<boolean> => {
-		if (rounds >= MOST_ROUNDS) return false;
+		if (rounds >= PACE.gapRounds) return false;
 		rounds += 1;
 		const tests = [...slice.harness.readonly_oracle_paths, ...added];
 		/** When no test can be had, the builder is told of the mutants as before. */

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { objectIn, readReply } from "../core/index.ts";
-import type { Executor, Sandbox } from "./execution-types.ts";
+import type { CutShort, Executor, Sandbox } from "./execution-types.ts";
 import { LISTED_FILES_PROMPT, WHOLE_REPO_PROMPT } from "./executor-prompts.ts";
 
 const StepSchema = z.discriminatedUnion("tool", [
@@ -14,7 +14,10 @@ type Step = Exclude<z.infer<typeof StepSchema>, { tool: "finish" }>;
 interface Tools {
 	readonly mayRead: (path: string) => boolean;
 	readonly listFiles?: () => Promise<readonly string[]>;
-	readonly maxTurns: number;
+	/** Turns in a row that bring nothing new before its work is taken as it is. */
+	readonly idleTurns: number;
+	/** How long it may go on asking for turns. */
+	readonly mostMs: number;
 }
 
 const read = (path: string, tools: Tools, sandbox: Sandbox): string => {
@@ -47,12 +50,40 @@ const take = async (
 	}
 };
 
+/** Counts the turns in a row that brought a model nothing new. The same step with the same answer is nothing new. */
+const idleCount = () => {
+	const answers = new Map<string, string>();
+	let idle = 0;
+	return {
+		get: () => idle,
+		unreadable: () => {
+			idle += 1;
+		},
+		took: (step: Step, answer: string) => {
+			const key = JSON.stringify(step);
+			idle = answers.get(key) === answer ? idle + 1 : 0;
+			answers.set(key, answer);
+		},
+	};
+};
+
+const ENDINGS = {
+	loop: "It went in circles",
+	time: "It ran out of time",
+} as const satisfies Record<CutShort, string>;
+
+/** Lets a model work a turn at a time. One that goes in circles is stopped, and what it has written is checked like any other work: it may be done, and not have said so. */
 export const toolLoop =
 	(tools: Tools): Executor =>
 	async ({ model, work, sandbox }) => {
 		const system = tools.listFiles ? WHOLE_REPO_PROMPT : LISTED_FILES_PROMPT;
 		const said = [work];
-		for (let turn = 0; turn < tools.maxTurns; turn += 1) {
+		const startedAt = performance.now();
+		const idle = idleCount();
+		const isGoingOn = () =>
+			idle.get() < tools.idleTurns &&
+			performance.now() - startedAt < tools.mostMs;
+		do {
 			const reply = await model.complete({
 				system,
 				user: said.join("\n"),
@@ -60,6 +91,7 @@ export const toolLoop =
 			});
 			const reading = readReply(objectIn(reply), StepSchema);
 			if (!reading.ok) {
+				idle.unreadable();
 				said.push(
 					`You: ${reply}`,
 					`The reply could not be read: ${reading.problem}`,
@@ -68,7 +100,16 @@ export const toolLoop =
 			}
 			const step = reading.value;
 			if (step.tool === "finish") return { ok: true };
-			said.push(`You: ${reply}`, await take(step, tools, sandbox));
-		}
-		return { ok: false, problem: "The model did not finish" };
+			const answer = await take(step, tools, sandbox);
+			idle.took(step, answer);
+			said.push(`You: ${reply}`, answer);
+		} while (isGoingOn());
+		const ended = idle.get() < tools.idleTurns ? "time" : "loop";
+		return sandbox.changes().length > 0
+			? { ok: true, ended }
+			: {
+					ok: false,
+					problem: `${ENDINGS[ended]} and wrote nothing`,
+					ended,
+				};
 	};

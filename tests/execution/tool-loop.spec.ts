@@ -23,7 +23,8 @@ const run = async (
 	});
 	const handIn = await toolLoop({
 		mayRead: (path) => path === "src/user.ts",
-		maxTurns: 10,
+		idleTurns: 3,
+		mostMs: 10_000,
 		...tools,
 	})({ model, work: "Log in", sandbox });
 	return {
@@ -113,12 +114,57 @@ it("says what was wrong with a reply it cannot read", async () => {
 	expect(last).toContain("JSON");
 });
 
-it("stops a model that never finishes", async () => {
-	const { handIn } = await run([list, list, list], { maxTurns: 3 });
+const mine = write("src/login.ts", "mine");
+const look = read("src/user.ts");
+const back = read("src/login.ts");
+
+it.each([
+	["reads the same file over and over", [mine, look, look, look, look]],
+	["writes the same again and again", [mine, mine, mine, mine]],
+	["asks for what it may not have", [mine, ...Array(4).fill(read("no"))]],
+	["never sends a step", [mine, "Done!", "Done!", "I have finished"]],
+	["goes to and fro between two steps", [mine, look, back, look, back, look]],
+])("takes the work of a model that %s", async (_, replies) => {
+	const { handIn, asked } = await run(replies);
+	expect({ handIn, asked: asked.length }).toEqual({
+		handIn: { ok: true, ended: "loop" },
+		asked: replies.length,
+	});
+});
+
+it("fails a model that goes in circles and has written nothing", async () => {
+	const { handIn } = await run([list, list, list, list]);
 	expect(handIn).toEqual({
 		ok: false,
-		problem: expect.stringMatching(/finish/),
+		problem: "It went in circles and wrote nothing",
+		ended: "loop",
 	});
+});
+
+it("lets a model go on for as long as each step brings something new", async () => {
+	const drafts = Array.from({ length: 60 }, (_, n) =>
+		write("src/login.ts", `draft ${n}`),
+	);
+	const { handIn } = await run([...drafts, finish]);
+	expect(handIn).toEqual({ ok: true });
+});
+
+it("lets a model repeat a step or two and then go on", async () => {
+	const { handIn } = await run([look, look, look, mine, mine, finish]);
+	expect(handIn).toEqual({ ok: true });
+});
+
+it("lets a model read a file again once it has changed", async () => {
+	const steps = [1, 2, 3, 4].flatMap((n) => [
+		write("src/login.ts", `draft ${n}`),
+		back,
+	]);
+	expect((await run([...steps, finish])).handIn).toEqual({ ok: true });
+});
+
+it("takes the work of a model that is out of time", async () => {
+	const { handIn } = await run([mine], { mostMs: 0 });
+	expect(handIn).toEqual({ ok: true, ended: "time" });
 });
 
 it("shows the model its own steps", async () => {

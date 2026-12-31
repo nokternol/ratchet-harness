@@ -1,7 +1,6 @@
 import type { CompiledSlice } from "../core/index.ts";
 import type { GateResult } from "../gates/index.ts";
-
-const MOST_ROUNDS = 3;
+import { PACE } from "./pace.ts";
 
 /** Leaves out each slice that needs one which is not here. */
 const withTheirNeeds = (slices: readonly CompiledSlice[]): CompiledSlice[] => {
@@ -18,7 +17,11 @@ export const passTogether = async (
 	check: (slices: readonly CompiledSlice[]) => Promise<GateResult>,
 ): Promise<readonly CompiledSlice[]> => {
 	let left = withTheirNeeds(slices);
-	for (let round = 0; round < MOST_ROUNDS && left.length > 1; round += 1) {
+	for (
+		let round = 0;
+		round < PACE.togetherRounds && left.length > 1;
+		round += 1
+	) {
 		let result: GateResult;
 		try {
 			result = await check(left);

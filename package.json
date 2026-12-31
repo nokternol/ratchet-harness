@@ -1,6 +1,6 @@
 {
 	"name": "ratchet-harness",
-	"version": "0.5.0",
+	"version": "0.6.0",
 	"description": "Plans a software change with its owner, then has cheap models build it.",
 	"directories": {
 		"test": "tests"

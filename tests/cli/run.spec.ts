@@ -103,8 +103,8 @@ it("puts a stopped slice's files back", async () => {
 	expect(existsSync(join(repoRoot, "src/login.ts"))).toBe(false);
 });
 
-it("says how each slice ended, as it ends", async () => {
-	const { running, said } = await setUp({
+it("ends with what each part not built needs", async () => {
+	const { running, home } = await setUp({
 		writes: "goodbye",
 		plan: aPlan({
 			slices: [
@@ -113,29 +113,41 @@ it("says how each slice ended, as it ends", async () => {
 			],
 		}),
 	});
-	await running();
-	expect(said.filter((line) => /stopped|skipped/.test(line))).toEqual([
-		expect.stringMatching(/^login stopped: ./),
-		"logout skipped: it needs login",
+	const { text } = await running();
+	const [total, why, fault, code = "", waiting, investigate] = text.split("\n");
+	const folder = code.replace(/^.*: /, "");
+	expect([total, why, fault, waiting, investigate]).toEqual([
+		expect.stringMatching(/^0 of 2 parts built, \d+s$/),
+		expect.stringMatching(/^Not built: login\. ./),
+		"  Last fault: 1 fault: test login.ts it must say hello",
+		"  Waiting for it: logout",
+		expect.stringMatching(/^Investigate .* before you go on/),
 	]);
+	expect(folder.startsWith(home)).toBe(true);
+	expect(readFileSync(join(folder, "src/login.ts"), "utf8")).toBe("goodbye");
 });
 
 it("says that a slice passed", async () => {
 	const { running, said } = await setUp();
 	await running();
-	expect(said).toEqual(["login started", "login passed"]);
+	expect(said).toEqual([
+		"1 part: 0 done",
+		"[1/1] login: home",
+		"  1/3 0s passed, 0s in all. 1 done, 0 left",
+	]);
 });
 
-it("says that a slice was built already", async () => {
+it("counts what was built already, and says no more of it", async () => {
 	const { running, said } = await setUp();
 	await running();
+	said.length = 0;
 	await running();
-	expect(said.at(-1)).toBe("login passes already");
+	expect(said).toEqual(["1 part: 1 done"]);
 });
 
 it("sums up how many slices are built", async () => {
 	const { running } = await setUp();
-	expect((await running()).text).toBe("1 of 1 slices built");
+	expect((await running()).text).toBe("1 of 1 part built, 0s");
 });
 
 const damaged = aPlan({ slices: [aSlice({ id: "login", needs: ["ghost"] })] });
@@ -214,10 +226,14 @@ it("builds a slice though its log cannot be kept", async () => {
 	expect((await running()).exitCode).toBe(0);
 });
 
-it("says which model's try failed, and at what", async () => {
+it("says what each try left to mend", async () => {
 	const { running, said } = await setUp({ writes: "goodbye" });
 	await running();
-	expect(said).toContain("login: home did not pass: test");
+	expect(said.slice(1, 4)).toEqual([
+		"[1/1] login: home",
+		"  1/3 0s 1 fault: test login.ts it must say hello",
+		"  2/3 0s 1 fault, first as before",
+	]);
 });
 
 /** The same project, with a note in checks.txt of the tests that each run of the tests was asked for. */
@@ -254,25 +270,25 @@ const setUpBuilt = async () => {
 		const ofBuilt = checks
 			.split("\n")
 			.filter((line) => /login|logout/.test(line));
-		return { ofBuilt, passes: said.filter((line) => /passes/.test(line)) };
+		return { ofBuilt, ready: said.find((line) => /^3 parts/.test(line)) };
 	};
 	return { ...project, again };
 };
-const both = ["login passes already", "logout passes already"];
+const both = "3 parts: 2 done";
 const together = "tests/login.spec.ts tests/logout.spec.ts";
 
 it("checks what is built already together, once it has left out what is not", async () => {
 	const { again } = await setUpBuilt();
 	expect(await again()).toEqual({
 		ofBuilt: [`${together} tests/stuck.spec.ts`, together],
-		passes: both,
+		ready: both,
 	});
 });
 
 it("checks nothing that passed before when nothing has changed, though a slice stopped since", async () => {
 	const { again } = await setUpBuilt();
 	await again();
-	expect(await again()).toEqual({ ofBuilt: [], passes: both });
+	expect(await again()).toEqual({ ofBuilt: [], ready: both });
 });
 
 it("does not mind that the tests of a slice that is not built are gone", async () => {
@@ -294,10 +310,11 @@ it.each([
 });
 
 it("finds what a change has broken", async () => {
-	const { again, repoRoot } = await setUpBuilt();
+	const { again, repoRoot, said } = await setUpBuilt();
 	await again();
 	putFile(repoRoot, "src/logout.ts", "broken");
-	expect((await again()).passes).toEqual(["login passes already"]);
+	await again();
+	expect(said).toContain("  passes already. 1 done, 2 left");
 });
 
 it("checks again when told to start afresh", async () => {

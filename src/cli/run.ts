@@ -7,12 +7,7 @@ import {
 	type LanguagePack,
 	matchesPath,
 } from "../core/index.ts";
-import {
-	runPlan,
-	type SliceOutcome,
-	SliceStatus,
-	type TryRecord,
-} from "../execution/index.ts";
+import { runPlan, SliceStatus } from "../execution/index.ts";
 import { type GateSetup, toolRunner } from "../gates/index.ts";
 import { lookBack, needsLookBack, openRunLog } from "../look-back/index.ts";
 import {
@@ -27,41 +22,16 @@ import type { Ending, Place } from "./command-types.ts";
 import { isLanguagePack, loadPack } from "./load-pack.ts";
 import { passStore } from "./pass-store.ts";
 import { isAmended, planFile } from "./plan-place.ts";
+import { progress } from "./progress.ts";
 import { testTools } from "./test-tools.ts";
 import { protectedWrites, withLimits } from "./with-limits.ts";
 import { withoutUnused } from "./without-unused.ts";
-
-const describeOutcome = (outcome: SliceOutcome): string => {
-	switch (outcome.status) {
-		case SliceStatus.passed:
-			return "passed";
-		case SliceStatus.alreadyPassing:
-			return "passes already";
-		case SliceStatus.stopped:
-			return `stopped: ${outcome.reason}`;
-		case SliceStatus.skipped:
-			return `skipped: it needs ${outcome.needs}`;
-	}
-};
 
 /** Names the model that made a try. */
 const namesOf =
 	(models: readonly UserModel[]) =>
 	({ complexity }: CompiledSlice, tier: number): string =>
 		modelsFor(models, complexity)[tier]?.name ?? "unknown";
-
-/** What a failed try came to. What is done next shows in the next line. */
-const describeTry = (
-	slice: CompiledSlice,
-	{ tier, result }: TryRecord,
-	nameOf: (slice: CompiledSlice, tier: number) => string,
-): string => {
-	const why =
-		"error" in result
-			? "gave no answer that could be checked"
-			: `did not pass${result.passed ? "" : `: ${result.packet.stage}`}`;
-	return `${slice.id}: ${nameOf(slice, tier)} ${why}`;
-};
 
 /** Refuses, before any model is asked, a plan that would write what the project protects. */
 const heldBack = (
@@ -89,23 +59,26 @@ const heldBack = (
 const endingOf = (
 	report: Awaited<ReturnType<typeof runPlan>>,
 	planId: string,
+	lines: readonly string[],
 	leftOut: readonly string[],
+	logFolder: string,
 ): Ending => {
-	const built = report.filter(
+	const isDone = report.every(
 		({ outcome }) =>
 			outcome.status === SliceStatus.passed ||
 			outcome.status === SliceStatus.alreadyPassing,
-	).length;
-	const isDone = built === report.length;
+	);
 	return {
 		exitCode: isDone ? 0 : 1,
 		text: [
-			`${built} of ${report.length} slices built`,
+			...lines,
 			...leftOut,
 			...(isDone
 				? []
 				: [
+						`Investigate each part not built before you go on. No model here can take it further. Every try is in ${logFolder}`,
 						`If the plan is at fault, mend ${planFile(planId)}, then run: ratchet next ${planId}. The owner approves the change, and what is built already is kept`,
+						`If not, mend what stopped it, then run: ratchet run ${planId}`,
 					]),
 		].join("\n"),
 	};
@@ -181,6 +154,14 @@ export const run = async (
 		({ client }) => client,
 	);
 	const tools = testTools({ packFor, runTool, repoRoot, lockName });
+	const { slices, execution_order } = plan;
+	const told = progress({
+		slices: execution_order.flatMap(
+			(id) => slices.find((slice) => slice.id === id) ?? [],
+		),
+		say,
+		nameOf,
+	});
 	const report = await runPlan({
 		plan,
 		repoRoot,
@@ -197,7 +178,7 @@ export const run = async (
 		}),
 		onTestsAdded: (id, files) =>
 			say(
-				`${id} was also given tests, from the plan's own words: ${files.join(", ")}`,
+				`  ${id} was also given tests, from the plan's own words: ${files.join(", ")}`,
 			),
 		modelsFor: (grade) => modelsFor(models, grade).map(({ client }) => client),
 		triageModel: strongest,
@@ -205,12 +186,16 @@ export const run = async (
 			...{ repoRoot, cacheFolder, runTool, plan, fresh },
 			words: approved,
 		}),
-		say,
+		onLooking: told.looking,
+		onReady: told.ready,
+		onStart: told.start,
+		onTestsWritten: told.testsWritten,
 		onTry: (slice, record) => {
 			log.keep(slice, record);
-			if (record.next) say(describeTry(slice, record, nameOf));
+			told.tried(slice, record);
 		},
-		onOutcome: (id, outcome) => say(`${id} ${describeOutcome(outcome)}`),
+		onStopped: log.keepWork,
+		onOutcome: told.ended,
 	});
 	const troubled = log.all().filter(({ tries }) => needsLookBack(tries));
 	if (troubled.length > 0) {
@@ -225,5 +210,5 @@ export const run = async (
 	}
 	const problem = log.problem();
 	if (problem) say(`The log could not all be kept: ${problem}`);
-	return endingOf(report, planId, leftOut);
+	return endingOf(report, planId, told.ending(log.workOf), leftOut, log.folder);
 };

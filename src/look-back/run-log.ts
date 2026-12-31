@@ -1,7 +1,7 @@
-import { appendFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { CompiledSlice } from "../core/index.ts";
-import type { TryRecord } from "../execution/index.ts";
+import type { FileChange, TryRecord } from "../execution/index.ts";
 
 interface Kept {
 	readonly slice: CompiledSlice;
@@ -14,6 +14,7 @@ export const openRunLog = (
 	modelName: (slice: CompiledSlice, tier: number) => string,
 ) => {
 	const kept = new Map<string, Kept>();
+	const works = new Map<string, string>();
 	let problem: string | undefined;
 	return {
 		folder,
@@ -38,6 +39,22 @@ export const openRunLog = (
 				problem = error instanceof Error ? error.message : String(error);
 			}
 		},
+		/** Keeps the work of a slice that stopped, as the project does not. */
+		keepWork(id: string, work: readonly FileChange[]): void {
+			if (work.length === 0) return;
+			try {
+				for (const { path, after } of work) {
+					const file = join(folder, id, path);
+					mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+					writeFileSync(file, after, { mode: 0o600 });
+				}
+				works.set(id, join(folder, id));
+			} catch (error) {
+				problem = error instanceof Error ? error.message : String(error);
+			}
+		},
+		/** Where the work of a stopped slice is, if it left any. */
+		workOf: (id: string): string | undefined => works.get(id),
 		all: (): readonly Kept[] => [...kept.values()],
 		/** Why the log is not all on disk, if it is not. */
 		problem: () => problem,

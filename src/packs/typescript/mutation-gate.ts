@@ -8,6 +8,7 @@ import {
 	buildFailurePacket,
 	readReport,
 	runForReport,
+	TimedOutError,
 } from "../../gates/index.ts";
 import {
 	MUTANTS_SEEN_FILE,
@@ -24,6 +25,8 @@ import { MutationReportSchema } from "./reports.ts";
 const IS_CODE = /(?<!\.d)\.(?:[cm]?[jt]sx?|vue|svelte|html?):/;
 const NOT_IMPORTED =
 	"no test imports the changed code, so it cannot be judged. A test that only starts the program from outside is not enough";
+const OUT_OF_TIME =
+	"it ran out of time, though the code passed its tests. Too many lines changed, or its tests are slow";
 const NOT_FOUND =
 	"it is not installed where it can run. With TypeScript 7 or later in the project, it needs a folder of its own at ~/.local/share/stryker";
 
@@ -101,7 +104,12 @@ export const mutationGate = (setup: GateSetup): GateAdapter => ({
 				},
 				MUTATION_REPORT_FILE,
 			),
-		);
+		).catch((error: unknown) => {
+			/** The code passed its tests, so it is not what never ends. Running this again would only take as long again. */
+			if (error instanceof TimedOutError)
+				throw new BrokenToolError("stryker", OUT_OF_TIME);
+			throw error;
+		});
 		if (report === undefined && stdout.includes("No tests were executed"))
 			throw new BrokenToolError("stryker", NOT_IMPORTED);
 		if (report === undefined)

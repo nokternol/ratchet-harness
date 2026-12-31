@@ -81,6 +81,7 @@ graph LR
 
 - Stalled means a fingerprint seen before, or three failures in the same stage where the count never fell. Reaching a later stage is progress.
 - The iteration limit is per model. When it runs out, or the cause cannot be found, the next model in the list carries on from the work so far ([ADR 15](adr/0015-finish-the-work-then-look-back.md)). After the last model, the slice stops and the owner is asked.
+- No count of turns ends a try. It ends when the model says so, when it goes in circles, or when its time is up, and what it wrote is checked ([ADR 30](adr/0030-a-try-ends-when-nothing-new-comes.md)). [What decides how long a build takes](throughput.md) lists every limit.
 - The harness decides whether a wider scope crosses a one-way door. The model's answer can only add a stop, never remove one.
 - A wider scope that reaches an oracle stops the slice.
 - A mend that adds nothing new, names a file that is not there, or asks to write a pattern instead of exact files is not a mend. The next model takes over ([ADR 10](adr/0010-a-slice-widens-by-exact-files.md)).

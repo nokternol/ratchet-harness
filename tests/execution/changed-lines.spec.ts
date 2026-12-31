@@ -7,7 +7,6 @@ const from = (before: string | undefined, after: string) =>
 it.each([
 	["a new file", undefined, "1\n2\n3\n", "src/a.ts:1-3"],
 	["one changed line", "1\n2\n3\n", "1\nX\n3\n", "src/a.ts:2-2"],
-	["lines far apart", "1\n2\n3\n4\n", "X\n2\n3\nY\n", "src/a.ts:1-4"],
 	[
 		"one line above several the same",
 		"1\n2\n3\n4\n",
@@ -27,6 +26,24 @@ it.each([
 	["an empty new file", undefined, ""],
 ])("has none for %s", (_, before, after) => {
 	expect(from(before, after)).toEqual([]);
+});
+
+it.each([
+	["lines far apart", "1\n2\n3\n4\n", "X\n2\n3\nY\n", ["1-1", "4-4"]],
+	[
+		"a line added and one taken away",
+		"1\n2\n3\n4\n",
+		"0\n1\n2\n4\nX\n",
+		["1-1", "5-5"],
+	],
+	[
+		"repeated lines between changes",
+		"}\n\n}\n\n}\n",
+		"}\nA\n}\n\n}\nB\n",
+		["2-2", "6-6"],
+	],
+])("leaves out what did not change between %s", (_, before, after, ranges) => {
+	expect(from(before, after)).toEqual(ranges.map((one) => `src/a.ts:${one}`));
 });
 
 it("covers each file", () => {

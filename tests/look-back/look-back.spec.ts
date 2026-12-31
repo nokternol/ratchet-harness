@@ -14,6 +14,7 @@ const aTry = (given: Partial<TryRecord> = {}): TryRecord => ({
 	replies: ['{"files":[]}'],
 	result: { passed: false, packet: aPacket("a", { stage: "test" }) },
 	unseen: [],
+	took: { model: 0, check: 0 },
 	...given,
 });
 const failedAt = (stage: "build" | "lint" | "test", count: number) => ({

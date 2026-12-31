@@ -41,14 +41,18 @@ export interface SandboxRules {
 	readonly oneWayDoors: readonly string[];
 }
 
+/** What ended a try whose model never said that it was done. */
+export type CutShort = "loop" | "time";
+
 /** Whether the model handed in work that can be checked. */
-export type HandIn =
+export type HandIn = { readonly ended?: CutShort } & (
 	| {
 			readonly ok: true;
 			/** What it also tried to write, and may not. */
 			readonly refused?: string;
 	  }
-	| { readonly ok: false; readonly problem: string };
+	| { readonly ok: false; readonly problem: string }
+);
 
 /** Has a model do the work through the sandbox. */
 export type Executor = (request: {
@@ -90,6 +94,10 @@ export interface TryRecord {
 	readonly unseen: readonly string[];
 	/** What the harness did next. Nothing, once the slice passes. */
 	readonly next?: RatchetStep;
+	/** Milliseconds that the model took, and that the checks took. */
+	readonly took: { readonly model: number; readonly check: number };
+	/** Why the harness ended the try, when the model did not. */
+	readonly ended?: CutShort;
 }
 
 /** All that building one slice needs. */
@@ -119,4 +127,6 @@ export interface SliceBuild {
 	readonly addedTests?: readonly string[];
 	/** Told of each try before the next one starts. */
 	readonly onTry?: (record: TryRecord) => void;
+	/** Given the work of a slice that stopped, before it is taken out of the project. */
+	readonly onStopped?: (work: readonly FileChange[]) => void;
 }

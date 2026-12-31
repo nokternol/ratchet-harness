@@ -186,16 +186,24 @@ const resultOf = async (
 	{ slice, sandbox, execute, check }: SliceBuild,
 	model: LlmClient,
 	work: string,
-): Promise<TryRecord["result"]> => {
+): Promise<Pick<TryRecord, "result" | "took" | "ended">> => {
 	const handItem = (message: string) =>
 		({ stage: "build", file: slice.id, code: "HAND_IN", message }) as const;
-	let handIn: HandIn;
-	try {
-		handIn = await execute({ model, work, sandbox });
-	} catch (error) {
-		return { error: messageOf(error), from: "model" };
-	}
-	if (handIn.ok)
+	const startedAt = performance.now();
+	let handedInAt = startedAt;
+	let handIn: HandIn | undefined;
+	const judged = async (): Promise<TryRecord["result"]> => {
+		try {
+			handIn = await execute({ model, work, sandbox });
+		} catch (error) {
+			return { error: messageOf(error), from: "model" };
+		} finally {
+			handedInAt = performance.now();
+		}
+		if (!handIn.ok) {
+			const packet = buildFailurePacket("build", [handItem(handIn.problem)]);
+			return { passed: false, packet };
+		}
 		try {
 			const result = await check(sandbox.changes());
 			return handIn.refused
@@ -206,8 +214,16 @@ const resultOf = async (
 			const from = error instanceof TimedOutError ? "model" : "check";
 			return { error: messageOf(error), from };
 		}
-	const packet = buildFailurePacket("build", [handItem(handIn.problem)]);
-	return { passed: false, packet };
+	};
+	const result = await judged();
+	return {
+		result,
+		took: {
+			model: Math.round(handedInAt - startedAt),
+			check: Math.round(performance.now() - handedInAt),
+		},
+		...(handIn?.ended && { ended: handIn.ended }),
+	};
 };
 
 const tryOnce = async (
@@ -216,11 +232,11 @@ const tryOnce = async (
 	work: string,
 ): Promise<Omit<TryRecord, "tier" | "next">> => {
 	const heard = listenTo(model);
-	const result = await resultOf(build, heard.model, work);
+	const { result, ...rest } = await resultOf(build, heard.model, work);
 	const sent = heard.sent() ?? work;
 	const unseen =
 		"packet" in result ? unseenFiles(build.sandbox, result.packet, sent) : [];
-	return { sent, replies: heard.replies, result, unseen };
+	return { sent, replies: heard.replies, result, unseen, ...rest };
 };
 
 /** What to do after a try. Nothing, once the slice passes. */
@@ -309,6 +325,7 @@ export const buildSlice = async (build: SliceBuild): Promise<SliceOutcome> => {
 	}
 	if (outcome.status !== SliceStatus.stopped) return outcome;
 	try {
+		build.onStopped?.(build.sandbox.changes());
 		build.sandbox.restore();
 		return outcome;
 	} catch (error) {
