@@ -33,7 +33,8 @@ export default class RatchetReporter implements Reporter {
 				};
 			}),
 			files: modules.map((module) => ({
-				path: module.relativeModuleId,
+				/** Vitest's own relative path starts at the test's package, not at the project. */
+				path: relative(process.cwd(), module.moduleId),
 				errors: module
 					.errors()
 					.map((error) => reported(error, module.moduleId)),

@@ -20,10 +20,12 @@ const failedFile = aTestFile({
 
 const argsFor = async (telling: Parameters<typeof aSetup>[0]) => {
 	const { runTool, commands } = aTool({ writes: reporting([aTestFile()]) });
-	await testGate(aSetup({ runTool, ...telling })).run(aRepo(), [oracle]);
+	const root = aRepo();
+	await testGate(aSetup({ runTool, ...telling })).run(root, [oracle]);
 	return commands
 		.flatMap(({ args }) => args)
-		.map((arg) => arg.replace(/=.*vitest-reporter\.ts$/, "=OURS"));
+		.map((arg) => arg.replace(/=.*vitest-reporter\.ts$/, "=OURS"))
+		.map((arg) => arg.replace(`${root}/`, "<root>/"));
 };
 
 it("runs only tests related to the changed files while retrying", async () => {
@@ -44,7 +46,7 @@ it("runs every test but those of later slices before a slice passes", async () =
 		"run",
 		"--passWithNoTests=false",
 		"--reporter=OURS",
-		"--exclude=tests/later.spec.ts",
+		"--exclude=<root>/tests/later.spec.ts",
 	]);
 });
 

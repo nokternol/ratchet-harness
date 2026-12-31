@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { mutationGate } from "../../src/packs/typescript/mutation-gate.ts";
@@ -45,6 +45,21 @@ it("tests mutants only on the changed lines", async () => {
 			"--mutate",
 			"src/a.ts:4-6,src/b.ts:1-2",
 		],
+	]);
+});
+
+it("leaves out links to folders, which Stryker cannot copy", async () => {
+	const { runTool, commands } = aTool({ writes: caught(100) });
+	const root = aStrykerRepo();
+	putFile(root, "courses/one.json", "{}");
+	putFile(root, "app/public/icon.svg", "");
+	symlinkSync("../../courses", join(root, "app/public/courses"));
+	symlinkSync("icon.svg", join(root, "app/public/logo.svg"));
+	symlinkSync("../courses", join(root, "node_modules/courses"));
+	await mutationGate(aSetup({ runTool, changedLines })).run(root, []);
+	expect(commands[0]?.args.slice(-2)).toEqual([
+		"--ignorePatterns",
+		"/app/public/courses",
 	]);
 });
 

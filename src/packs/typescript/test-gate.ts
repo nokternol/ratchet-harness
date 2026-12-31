@@ -34,7 +34,8 @@ export const testGate = ({
 				...selection,
 				"--passWithNoTests=false",
 				`--reporter=${REPORTER}`,
-				...pendingOracles.map((path) => `--exclude=${path}`),
+				/** A full path, as each package reads a short one from its own folder. */
+				...pendingOracles.map((path) => `--exclude=${join(repoRoot, path)}`),
 			],
 			cwd: repoRoot,
 		};

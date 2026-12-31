@@ -2,6 +2,19 @@
 
 Ratchet is in alpha until 1.0.0, so a new version may ask you to change something. Newest first. What you must do is under "On each computer" and "In each project". `ratchet init` shows both after an update.
 
+## 0.3.2
+
+- **It builds in a project whose tests are in several Vitest packages.** Before, each part stopped with "vitest: it did not run".
+- **Mutation testing works in a project that has a link to a folder.** Before, Stryker stopped as it copied the project. The linked folder is left out of its copy.
+
+### On each computer
+
+- Nothing.
+
+### In each project
+
+- Nothing.
+
 ## 0.3.1
 
 - **`ratchet check` works in a project that has a link to a folder.** Before, it stopped with "git: it could not hash the files".

@@ -15,6 +15,7 @@ import {
 	MUTATION_REPORT_FILE,
 } from "./files.ts";
 import { findStryker } from "./find-stryker.ts";
+import { linkedFolders } from "./linked-folders.ts";
 import { mutationScore } from "./mutation-score.ts";
 import { readMutants } from "./read-mutants.ts";
 import { MutationReportSchema } from "./reports.ts";
@@ -72,6 +73,8 @@ export const mutationGate = (setup: GateSetup): GateAdapter => ({
 
 		const tool = findStryker(repoRoot);
 		if (!tool) throw new BrokenToolError("stryker", NOT_FOUND);
+		/** Stryker copies a link as a file, and stops when it leads to a folder. */
+		const links = linkedFolders(repoRoot).map((path) => `/${path}`);
 		const { report, stdout } = await runTidily(repoRoot, () =>
 			runForReport(
 				runTool,
@@ -92,6 +95,7 @@ export const mutationGate = (setup: GateSetup): GateAdapter => ({
 						"json",
 						"--mutate",
 						changedLines.join(","),
+						...(links.length > 0 ? ["--ignorePatterns", links.join(",")] : []),
 					],
 					cwd: repoRoot,
 				},
