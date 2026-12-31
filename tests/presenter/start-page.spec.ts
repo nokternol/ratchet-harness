@@ -88,6 +88,23 @@ it("shuts when the harness says so", () => {
 	expect(page.isShut()).toBe(true);
 });
 
+it("stays when they have typed words and not sent them", () => {
+	const page = deciding();
+	page.types("Why now?");
+	page.hears({ type: "WITHDRAW", text: "You answered in the chat." });
+	page.hears({ type: "SHUTDOWN" });
+	expect(page.isShut()).toBe(false);
+	expect(page.text()).toContain("You had not sent: Why now?");
+});
+
+it("shuts once their reply is sent", () => {
+	const page = deciding();
+	page.types("Why now?");
+	page.clicks("Send reply");
+	page.hears({ type: "SHUTDOWN" });
+	expect(page.isShut()).toBe(true);
+});
+
 it("says when the harness has gone", () => {
 	const page = deciding();
 	page.loses();

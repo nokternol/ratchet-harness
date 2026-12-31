@@ -27,6 +27,8 @@ export interface DecisionPane {
 	withdraw(why: string): void;
 	/** Puts the cursor in the reply box. False when nothing waits for a reply. */
 	startReply(): boolean;
+	/** Whether words that they typed and never sent are in view. */
+	holdsWords(): boolean;
 	/** What they had typed when the harness went, or nothing when no decision waited. */
 	lose(): { readonly unsent: string } | undefined;
 }
@@ -64,6 +66,7 @@ export const decisionPane = (
 	let parts: ShownParts | undefined;
 	let hasReadQuestion = false;
 	let kept: Unsent | undefined;
+	let withdrawnWords = "";
 	let clicks = quietGate(now());
 
 	const say = (words: string, isForAll: boolean): void => {
@@ -118,7 +121,11 @@ export const decisionPane = (
 		waiting = undefined;
 		answers.remove();
 		toReply.hidden = true;
-		say(words, true);
+		/** The answers went, and the words kept from an earlier decision with them. */
+		say(
+			kept ? `${words} Not sent, about “${kept.title}”: ${kept.text}` : words,
+			true,
+		);
 		doc.title = "Waiting for your agent";
 	};
 
@@ -176,6 +183,7 @@ export const decisionPane = (
 		pane,
 		show: (decision) => {
 			setAside();
+			withdrawnWords = "";
 			parts = showDecision(reading, decision, links);
 			reading.scrollTop = 0;
 			waiting = { id: decision.id, title: decision.title };
@@ -191,6 +199,7 @@ export const decisionPane = (
 		withdraw: (why) => {
 			if (!waiting) return;
 			const unsent = setAside();
+			withdrawnWords = unsent;
 			answered(unsent ? `${why} You had not sent: ${unsent}` : why);
 		},
 		startReply: () => {
@@ -198,6 +207,8 @@ export const decisionPane = (
 			box.start();
 			return true;
 		},
+		holdsWords: () =>
+			box.words() !== "" || withdrawnWords !== "" || kept !== undefined,
 		lose: () => {
 			if (!waiting) return undefined;
 			waiting = undefined;

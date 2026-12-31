@@ -142,7 +142,8 @@ export const startPage = ({ root, link, now, close }: PageSetup): void => {
 	link.onCommand((command) => {
 		switch (command.type) {
 			case "SHUTDOWN":
-				close();
+				/** Words that they never sent would be lost with the window. */
+				if (!decision.holdsWords()) close();
 				return;
 			case "SET_TREE":
 				paths = new Set(command.files);

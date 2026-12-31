@@ -39,6 +39,21 @@ it("takes an answer from the chat while the window waits, and agrees nothing", a
 	expect(readPlan(desk.repoRoot, "time-totals").ok).toBe(false);
 });
 
+it("closes the window once they have answered in the chat", async () => {
+	let isUp = () => {};
+	const up = new Promise<void>((resolve) => {
+		isUp = resolve;
+	});
+	const desk = await reviewed({ decides: ["wait"], onShown: () => isUp() });
+	const waiting = desk.next();
+	await up;
+	await desk.hears("Why 100?");
+	await waiting;
+	expect((await desk.runs("window", "shut")).text).toContain(
+		"No window is open",
+	);
+});
+
 it("asks for an answer to what they said before it opens the window again", async () => {
 	const desk = await reviewed();
 	await desk.hears("Why 100?");

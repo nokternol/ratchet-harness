@@ -214,6 +214,11 @@ const heard = (step: Step, title: string, text: string): Ending => {
 	return answerThem(step);
 };
 
+/** Closes the window, as there is nothing in it for the owner until the agent has done its part. */
+const shutWindow = async (place: Place): Promise<void> => {
+	await tellWindow(windowSocket(place), ["shut"]);
+};
+
 const windowGone = ({ name }: Step): Ending => ({
 	exitCode: 1,
 	text: `The window was closed, or another command took its place. Nothing more was agreed. If you have just run ratchet heard ${name}, do what that printed. If not, tell the owner, and when they are ready run: ratchet next ${name}`,
@@ -227,6 +232,7 @@ const reviewChanges = async (step: Step): Promise<Ending | undefined> => {
 	const said = draft.talk.map(
 		({ title, from, text }) => `${title}, ${from}: ${text}`,
 	);
+	await shutWindow(step.place);
 	const change = {
 		before: draft.settled,
 		said: said.join("\n") || "Nothing. The plan was mended after it was cut.",
@@ -290,15 +296,21 @@ const unlessAgreed = async (
 	title: string,
 	ask: () => Promise<OwnerSays>,
 ): Promise<Ending | undefined> => {
-	if (refresh(step).owed) return answerThem(step);
+	const handBack = async (ending: Ending): Promise<Ending> => {
+		await shutWindow(step.place);
+		return ending;
+	};
+	if (refresh(step).owed) return handBack(answerThem(step));
 	const inView = step.draft.talk.length;
 	const answer = await ask();
 	if (answer.kind === "gone") return windowGone(step);
 	/** They spoke in the chat before the question was up, so their click may not have meant all of it. */
 	const { owed } = refresh(step);
-	if (owed && answer.kind === "agreed") return answerThem(step);
+	if (owed && answer.kind === "agreed") return handBack(answerThem(step));
 	keep(step, { seen: inView });
-	return answer.kind === "said" ? heard(step, title, answer.text) : undefined;
+	return answer.kind === "said"
+		? handBack(heard(step, title, answer.text))
+		: undefined;
 };
 
 const agreeEach = async (
@@ -329,6 +341,7 @@ const agreeWhole = async (
 	if (other) return other;
 	const now = readFileSync(join(step.place.repoRoot, file), "utf8");
 	if (now === step.words) return undefined;
+	await shutWindow(step.place);
 	return {
 		exitCode: 1,
 		text: `The plan changed while the owner was reading it, so it is not approved. Run: ratchet next ${step.name}`,
@@ -387,7 +400,7 @@ const discuss = async (
 		(await agreeWhole(step, decisions.length, ask));
 	if (other) return other;
 	keep(step, { approved: words });
-	await tellWindow(socketPath, ["shut"]);
+	await shutWindow(place);
 	return cutApproved(name, words, place, step.say);
 };
 
@@ -471,6 +484,7 @@ export const heardInChat = async (
 	const title = (taken?.ok && taken.text) || open?.title || BUILD;
 	if (step.draft.settled === undefined) keep(step, { settled: step.plan });
 	const ending = heard(step, title, text);
+	await shutWindow(place);
 	return {
 		...ending,
 		text: `${ending.text}\nIf they simply agreed, say in that answer that the Agree button in the window is what records it.`,

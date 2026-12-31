@@ -88,6 +88,7 @@ The agent mends the plan file and runs `ratchet next <name>` again. Another mode
 - **Make room.** Drag the bars between the parts of the window. "Put sizes back" undoes it, and so does the next decision.
 - **Answer where you like.** Reply in the window, or just tell your agent in the chat. Only the Agree button agrees, once you have seen the end of the question.
 - **Reply with anything.** Ask why, disagree, or say the question is wrong. Talk never counts as a yes.
+- **The window closes once your agent has your answer.** It opens again when there is something new to decide. It stays open if you have typed something and not sent it.
 - **If you change your mind,** the agent first checks what that breaks and tells you. It then changes only those parts. What you agreed stays agreed unless its words change.
 - **If the agent has gone quiet,** tell it to carry on. Nothing is lost if a session ends: any new session can pick the plan up.
 

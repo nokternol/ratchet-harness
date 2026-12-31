@@ -2,6 +2,18 @@
 
 Ratchet is in alpha until 1.0.0, so a new version may ask you to change something. Newest first. What you must do is under "On each computer" and "In each project". `ratchet init` shows both after an update.
 
+## 0.2.3
+
+- The decision window closes as soon as your agent has your answer, and opens again for the next question. Before, it stayed open with nothing to do in it. It still stays if you have typed something and not sent it.
+
+### On each computer
+
+- Nothing.
+
+### In each project
+
+- Commit the new skill files.
+
 ## 0.2.2
 
 The decision window has a new design.

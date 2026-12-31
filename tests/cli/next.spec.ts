@@ -131,6 +131,30 @@ it("asks each decision, then about the plan as a whole, in one window", async ()
 	]);
 });
 
+const NO_WINDOW = "No window is open. Run: ratchet window open";
+
+it("closes the window once the agent has the owner's reply", async () => {
+	const { next, runs, windows } = await reviewed({
+		planFile: planOf(aChoice("A"), aChoice("B")),
+		decides: ["approve", "Why?"],
+	});
+	expect((await next()).text).toContain("Why?");
+	expect([windows(), (await runs("window", "shut")).text]).toEqual([
+		1,
+		NO_WINDOW,
+	]);
+});
+
+it("opens the window again for the next question", async () => {
+	const { next, windows } = await reviewed({
+		planFile: planOf(aChoice("A")),
+		decides: ["Why?"],
+	});
+	await next();
+	await next("Because it is quick");
+	expect(windows()).toBe(2);
+});
+
 it("asks about the whole plan although there is nothing to decide", async () => {
 	const { next, shown } = await reviewed();
 	await next();
