@@ -33,7 +33,7 @@ Each was tried once or twice, so this shows that it works, not how often. In a l
 - **The window outlives the command,** so an owner can take their time. Each answer names the decision that was in view.
 
 - **A plan can be mended after it was cut.** `ratchet next` sees that the file differs from what was approved, has the change reviewed, and asks the owner again. What was approved stands until then.
-- **The agent writes a decision record after approval,** when a plan settles something costly to undo. Left to itself, an agent thought of one 4 times out of 4 in a project that kept records, and once in 4 where none were kept. It also put the record in the plan, for a cheap model to write with no test to judge it.
+- **The agent writes a decision record after approval,** when a plan rests on a reason that a future maintainer could not work out from the code. Such a reason never goes in a code comment. The project's agent file, if it has one, is told where the records are. Left to itself, an agent thought of one 4 times out of 4 in a project that kept records, and once in 4 where none were kept. It also put the record in the plan, for a cheap model to write with no test to judge it.
 - **Agreement holds only for the exact version shown.** The owner's words are always passed on, even if the plan has changed since.
 
 ## What follows

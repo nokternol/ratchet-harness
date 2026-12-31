@@ -66,14 +66,14 @@ Start a new Claude Code session and type:
 /ratchet Let me add up lengths of time like 1h30m from the command line
 ```
 
-| Step       | Who                     | What happens                                                                                                                     |
-| ---------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Plan    | Your agent              | Works out what you need, and writes one file: `plans/<name>.md`                                                                  |
-| 2. Attack  | Another company's model | Looks for how the plan could pass its tests and still fail you                                                                   |
-| 3. Decide  | **You**                 | A window shows each decision and its code. Agree, or reply with a question or a change                                           |
-| 4. Approve | **You**                 | Agree the plan as a whole. It is then fixed, and cut into parts. Your agent writes a decision record, if the choice deserves one |
-| 5. Build   | Cheap models            | Write the tests, then the code. The checks judge every try. Or save the parts as tickets for later                               |
-| 6. Look    | **You**                 | Try it, then commit it. The harness never commits, merges or pushes                                                              |
+| Step       | Who                     | What happens                                                                                                                              |
+| ---------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Plan    | Your agent              | Works out what you need, and writes one file: `plans/<name>.md`                                                                           |
+| 2. Attack  | Another company's model | Looks for how the plan could pass its tests and still fail you                                                                            |
+| 3. Decide  | **You**                 | A window shows each decision and its code. Agree, or reply with a question or a change                                                    |
+| 4. Approve | **You**                 | Agree the plan as a whole. It is then fixed, and cut into parts. Your agent writes a decision record, for any reason the code cannot show |
+| 5. Build   | Cheap models            | Write the tests, then the code. The checks judge every try. Or save the parts as tickets for later                                        |
+| 6. Look    | **You**                 | Try it, then commit it. The harness never commits, merges or pushes                                                                       |
 
 Small edits skip all this. Just ask for them.
 

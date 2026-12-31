@@ -2,6 +2,21 @@
 
 Ratchet is in alpha until 1.0.0, so a new version may ask you to change something. Newest first. What you must do is under "On each computer" and "In each project". `ratchet init` shows both after an update.
 
+## 0.2.1
+
+- The words for planning, reviewing a plan and answering the owner now all follow one pattern. It draws out what a top professional would do, their sources, methods and proof. The steps and checklists are gone. The models that build keep their tight guards.
+- A decision record now holds the reasons that a future maintainer could not work out from the code. They no longer go in code comments. If the project keeps no records yet, your agent starts them in `docs/adr`.
+- Your agent tells the project's own agent file, such as `CLAUDE.md`, where the records are. It never makes one for this.
+
+### On each computer
+
+- Nothing.
+
+### In each project
+
+- Commit the new skill files.
+- If the project keeps decision records and has an agent file, check that the file says where they are.
+
 ## 0.2.0
 
 - Follow a name through the code in the decision window: click it, or type it in the Find box. Back returns you to where you were.
