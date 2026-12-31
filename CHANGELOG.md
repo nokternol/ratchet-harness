@@ -2,6 +2,18 @@
 
 Ratchet is in alpha until 1.0.0, so a new version may ask you to change something. Newest first. What you must do is under "On each computer" and "In each project". `ratchet init` shows both after an update.
 
+## 0.3.1
+
+- **`ratchet check` works in a project that has a link to a folder.** Before, it stopped with "git: it could not hash the files".
+
+### On each computer
+
+- Nothing.
+
+### In each project
+
+- Nothing.
+
 ## 0.3.0
 
 - **See what your reply did to the plan.** The window stays open after a reply and says what your agent is doing. It then lists what is gone, new or altered, and the questions added or dropped. Ratchet works the list out itself.
