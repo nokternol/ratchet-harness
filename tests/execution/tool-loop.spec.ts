@@ -190,3 +190,29 @@ it("may not read other files once it has written one", async () => {
 	]);
 	expect(last).not.toContain("hunter2");
 });
+
+const change = (path: string, find: string, replace: string) =>
+	JSON.stringify({ tool: "edit", path, find, replace });
+
+it("changes part of a file", async () => {
+	const { sandbox } = await run([
+		write("src/login.ts", "one two"),
+		change("src/login.ts", "two", "2"),
+		finish,
+	]);
+	expect(sandbox.changes()[0]?.after).toBe("one 2");
+});
+
+it("tells the model when a change could not be made", async () => {
+	const { last } = await run([
+		write("src/login.ts", "one one"),
+		change("src/login.ts", "one", "1"),
+		finish,
+	]);
+	expect(last).toContain("is there 2 times");
+});
+
+it("does not say what is in a file that it may not read", async () => {
+	const { last } = await run([change("secret.txt", "hunter", "x"), finish]);
+	expect(last).toContain("You may not read secret.txt");
+});

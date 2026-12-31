@@ -19,6 +19,7 @@ import {
 	type RatchetStep,
 	StepKind,
 } from "../ratchet/index.ts";
+import { bestWork } from "./best-work.ts";
 import { describeWork } from "./describe-work.ts";
 import {
 	type HandIn,
@@ -182,11 +183,16 @@ const alsoRefused = (result: GateResult, item: FailureItem): GateResult =>
 				packet: { ...result.packet, items: [...result.packet.items, item] },
 			};
 
+type Checked = Pick<TryRecord, "result" | "took" | "ended"> & {
+	/** False when nothing was handed in, so that there was no work to check. */
+	readonly wasChecked: boolean;
+};
+
 const resultOf = async (
 	{ slice, sandbox, execute, check }: SliceBuild,
 	model: LlmClient,
 	work: string,
-): Promise<Pick<TryRecord, "result" | "took" | "ended">> => {
+): Promise<Checked> => {
 	const handItem = (message: string) =>
 		({ stage: "build", file: slice.id, code: "HAND_IN", message }) as const;
 	const startedAt = performance.now();
@@ -218,6 +224,7 @@ const resultOf = async (
 	const result = await judged();
 	return {
 		result,
+		wasChecked: handIn?.ok === true,
 		took: {
 			model: Math.round(handedInAt - startedAt),
 			check: Math.round(performance.now() - handedInAt),
@@ -230,7 +237,7 @@ const tryOnce = async (
 	build: SliceBuild,
 	model: LlmClient,
 	work: string,
-): Promise<Omit<TryRecord, "tier" | "next">> => {
+): Promise<Checked & Omit<TryRecord, "tier" | "next">> => {
 	const heard = listenTo(model);
 	const { result, ...rest } = await resultOf(build, heard.model, work);
 	const sent = heard.sent() ?? work;
@@ -251,6 +258,16 @@ const stepAfter = async (
 	return result.passed ? undefined : ratchet.afterFailure(result.packet);
 };
 
+/** What a try left to mend. Work that was checked may be the best so far. */
+const failureOf = (
+	{ result, wasChecked }: Checked,
+	best: ReturnType<typeof bestWork>,
+): FailurePacket | undefined => {
+	if (!("packet" in result)) return undefined;
+	if (wasChecked) best.checked(result.packet);
+	return result.packet;
+};
+
 const run = async (build: SliceBuild): Promise<SliceOutcome> => {
 	const { slice, sandbox } = build;
 	const first = await build.check([]);
@@ -261,6 +278,7 @@ const run = async (build: SliceBuild): Promise<SliceOutcome> => {
 	let packet = first.packet;
 	let given: Given = { shown: build.buildsOn, widened: [], failures: [] };
 
+	const best = bestWork(first.packet, sandbox);
 	const ratchet = new RatchetController({
 		maxIterations: slice.harness.max_ratchet_iterations,
 		maxTriagePatches: build.maxTriagePatches,
@@ -292,15 +310,18 @@ const run = async (build: SliceBuild): Promise<SliceOutcome> => {
 			model,
 			withAdvice(work, build, model, [...given.failures, packet]),
 		);
-		if ("packet" in tried.result) packet = tried.result.packet;
+		packet = failureOf(tried, best) ?? packet;
 		const step = await stepAfter(ratchet, tried.result);
-		build.onTry?.({ tier, ...tried, ...(step && { next: step }) });
+		const { wasChecked: _, ...record } = tried;
+		build.onTry?.({ tier, ...record, ...(step && { next: step }) });
 		if (!step) return { status: SliceStatus.passed };
 		if (step.kind === StepKind.abort)
 			return { status: SliceStatus.stopped, reason: step.reason };
 		if (step.kind === StepKind.escalate) {
 			model = models.shift();
 			tier += 1;
+			/** It starts from the best work so far, and is told what that failed. */
+			packet = best.goBack();
 		}
 		if (step.kind === StepKind.patch) {
 			given = mended(given, step.patch);

@@ -56,10 +56,53 @@ it.each([
 	["is empty", "", /JSON/],
 	["was cut short", '{"files":[{"path":"src/login.ts","content":"ab', /JSON/],
 	["holds no files", '{"files":[]}', /files/],
-	["lacks a file's text", '{"files":[{"path":"src/login.ts"}]}', /content/],
+	[
+		"lacks a file's text",
+		'{"files":[{"path":"src/login.ts"}]}',
+		/content or edits/,
+	],
+	[
+		"gives both a file and changes to it",
+		'{"files":[{"path":"a","content":"b","edits":[{"find":"c","replace":"d"}]}]}',
+		/content or edits/,
+	],
 ])("says what is wrong when the reply %s", async (_, reply, problem) => {
 	expect(await handIn(reply)).toEqual({
 		ok: false,
 		problem: expect.stringMatching(problem),
 	});
+});
+
+const edits = (...changes: readonly (readonly [string, string])[]) =>
+	JSON.stringify({
+		files: [
+			{
+				path: "src/login.ts",
+				edits: changes.map(([find, replace]) => ({ find, replace })),
+			},
+		],
+	});
+const aFile = (text: string) => aSandbox({ files: { "src/login.ts": text } });
+
+it("changes part of a file, and leaves the rest as it was", async () => {
+	const sandbox = aFile("one\ntwo\nthree\n");
+	const handIn2 = await handIn(edits(["two", "2"], ["three", "$&"]), sandbox);
+	expect([handIn2, sandbox.changes()[0]?.after]).toEqual([
+		{ ok: true },
+		"one\n2\n$&\n",
+	]);
+});
+
+it.each([
+	["is not there", "four", 0],
+	["is there twice", "one", 2],
+	["is empty", "", 0],
+])("changes nothing when what to find %s", async (_, find, times) => {
+	const sandbox = aFile("one\none\ntwo\n");
+	const result = await handIn(edits(["two", "2"], [find, "x"]), sandbox);
+	expect(result).toEqual({
+		ok: false,
+		problem: expect.stringContaining(`is there ${times} times`),
+	});
+	expect(sandbox.changes()).toEqual([]);
 });

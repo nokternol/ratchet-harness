@@ -1,11 +1,18 @@
 import { z } from "zod";
 import { objectIn, readReply } from "../core/index.ts";
+import { applyEdits, type Edit } from "./apply-edits.ts";
 import type { CutShort, Executor, Sandbox } from "./execution-types.ts";
 import { LISTED_FILES_PROMPT, WHOLE_REPO_PROMPT } from "./executor-prompts.ts";
 
 const StepSchema = z.discriminatedUnion("tool", [
 	z.object({ tool: z.literal("read"), path: z.string() }),
 	z.object({ tool: z.literal("write"), path: z.string(), content: z.string() }),
+	z.object({
+		tool: z.literal("edit"),
+		path: z.string(),
+		find: z.string(),
+		replace: z.string(),
+	}),
 	z.object({ tool: z.literal("list") }),
 	z.object({ tool: z.literal("finish") }),
 ]);
@@ -32,6 +39,15 @@ const write = (path: string, content: string, sandbox: Sandbox): string => {
 	return result.ok ? `Wrote ${path}` : result.reason;
 };
 
+const edit = (path: string, change: Edit, tools: Tools, sandbox: Sandbox) => {
+	const isItsOwn = sandbox.changes().some((one) => one.path === path);
+	if (!isItsOwn && !tools.mayRead(path)) return `You may not read ${path}`;
+	const now = sandbox.read(path);
+	if (!now.ok) return now.reason;
+	const edited = applyEdits(now.text, [change]);
+	return edited.ok ? write(path, edited.text, sandbox) : edited.reason;
+};
+
 /** Does one step, and gives what to tell the model of it. */
 const take = async (
 	step: Step,
@@ -43,6 +59,8 @@ const take = async (
 			return read(step.path, tools, sandbox);
 		case "write":
 			return write(step.path, step.content, sandbox);
+		case "edit":
+			return edit(step.path, step, tools, sandbox);
 		case "list":
 			return tools.listFiles
 				? (await tools.listFiles()).join("\n")

@@ -2,6 +2,19 @@
 
 Ratchet is in alpha until 1.0.0, so a new version may ask you to change something. Newest first. What you must do is under "On each computer" and "In each project". `ratchet init` shows both after an update.
 
+## 0.7.0
+
+- **A model that wrecks a file no longer hands the wreck to the next one.** The next model starts from the best work so far, and is told what that work failed.
+- **Models change part of a file.** Before, they had to send a whole file back to change one line, which was slow, and could cut a long file short.
+
+### On each computer
+
+- Nothing.
+
+### In each project
+
+- Nothing.
+
 ## 0.6.0
 
 - **You can see how a build goes.** `ratchet run` now gives each part's place, such as `[15/20]`, the model, the try, the time, how many faults are left and the first of them. Each pass gives new totals. Parts built earlier are one number, not a line each.
