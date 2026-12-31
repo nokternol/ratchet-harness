@@ -38,7 +38,7 @@ export const update = async (home = HOME): Promise<Ending> => {
 			"1. Wait for any ratchet run or open decision window to end, in every project.",
 			`2. Ask the owner, then run: ${INSTALL}`,
 			"3. In each project that uses it, run: ratchet init. It updates the skill files, and says what is new and what to do.",
-			"4. The owner starts a new Claude Code session, so that it reads the new skill file.",
+			"4. The owner starts a new session with their agent, so that it reads the new skill file.",
 			"Plans, settings and model lists are kept.",
 		].join("\n"),
 	};

@@ -2,6 +2,18 @@
 
 Ratchet is in alpha until 1.0.0, so a new version may ask you to change something. Newest first. What you must do is under "On each computer" and "In each project". `ratchet init` shows both after an update.
 
+## 0.4.1
+
+- **No company's agent is favoured.** Codex and Antigravity are now recognised as the planner, as Claude Code was, so a plan goes to the other companies first whichever agent made it. Before, a plan made in Codex could be reviewed by Codex as if it were an outsider.
+
+### On each computer
+
+- Among models of the same strength in `~/.config/ratchet/models.json`, put last those of the company whose agent you plan with. 0.4.0 said to put Claude's last, which is only right if you plan with Claude.
+
+### In each project
+
+- Commit the new skill files.
+
 ## 0.4.0
 
 - **A plan is still reviewed when a reviewer is out of usage.** The next one listed takes over: the strongest from another company first, then the next, then a fresh copy of Claude. Before, one model was asked, and the plan stopped if it could not answer.

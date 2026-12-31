@@ -5,7 +5,7 @@ import { repoFiles, toolRunner } from "../gates/index.ts";
 import { userModels } from "../models/index.ts";
 import type { Ending, Place } from "./command-types.ts";
 import { isLanguagePack, loadPack, SETTINGS_FORM } from "./load-pack.ts";
-import { reviewersFor } from "./reviewer.ts";
+import { companyAtWork, reviewersFor } from "./reviewer.ts";
 import { projectVersion, putSkills } from "./skill-file.ts";
 import { staleSettings } from "./stale-settings.ts";
 import { changesSince, VERSION } from "./version.ts";
@@ -21,7 +21,7 @@ const why = (error: unknown): string =>
 	error instanceof Error ? error.message : String(error);
 
 const listForm = (path: string): string =>
-	`Ask the owner which models they have and want used, then write ${path}, cheapest first. "starts" is the hardest work a model may begin: T1 for one plain file, T2 for several files or outside services, T3 for work that could do lasting harm. Work that a model cannot finish, or has no allowance left for, goes to the next in the list, so list all they have. Among models of the same strength, put Claude's last, as it already does the planning. For example:
+	`Ask the owner which models they have and want used, then write ${path}, cheapest first. "starts" is the hardest work a model may begin: T1 for one plain file, T2 for several files or outside services, T3 for work that could do lasting harm. Work that a model cannot finish, or has no allowance left for, goes to the next in the list, so list all they have. Among models of the same strength, put last those of the company whose agent the owner plans with, as planning already uses its allowance. For example:
 [
   { "name": "small", "via": "claude", "model": "haiku", "starts": "T2" },
   { "name": "strong", "via": "claude", "model": "opus", "starts": "T3" }
@@ -38,15 +38,17 @@ const aboutModels = ({ modelList, env, timeoutMs }: Place): Finding[] => {
 					`List the models. Without a list, the strongest model does the cheap work too. These commands are installed: ${names}. ${listForm(modelList)}`,
 				),
 			];
-		const reviewers = reviewersFor(models, { CLAUDECODE: "1" });
+		const reviewers = reviewersFor(models, env);
 		const inTurn = reviewers.map(({ model }) => model.name).join(", then ");
-		const hasOutside = reviewers.some(({ model }) => model.via !== "claude");
+		const hasOutside = reviewers.some(
+			({ model }) => model.via !== companyAtWork(env),
+		);
 		return [
 			ready(`Models, cheapest first: ${names}`),
 			ready(
 				hasOutside
-					? `Who reviews the plans that Claude makes, each if the one before gives no answer: ${inTurn}`
-					: `${inTurn ? `${inTurn}, started afresh, reviews the plans that Claude makes, as no` : "Nobody else reviews the plans, as no"} model from another company is listed that may start T3. That is allowed, but a second company catches more. To add one, the owner signs in to its command (codex or agy) and lists it with "starts": "T3". Nothing else is needed: no MCP server or bridge, as the harness starts the command itself and fetches what the reviewer asks to see`,
+					? `Who reviews the plans that you make, each if the one before gives no answer: ${inTurn}`
+					: `${inTurn ? `${inTurn}, started afresh, reviews the plans that you make, as no` : "Nobody else reviews the plans, as no"} model from another company is listed that may start T3. That is allowed, but a second company catches more. To add one, the owner signs in to its command (codex or agy) and lists it with "starts": "T3". Nothing else is needed: no MCP server or bridge, as the harness starts the command itself and fetches what the reviewer asks to see`,
 			),
 		];
 	} catch (error) {
@@ -123,7 +125,7 @@ export const init = async (place: Place): Promise<Ending> => {
 						"- ratchet models: asks each model for a short answer",
 						"- ratchet check --fresh: runs the project's own checks",
 						"",
-						"Then the owner starts a new Claude Code session here and types: /ratchet <what they want>",
+						"Then the owner starts a new session with their agent here and asks it to use ratchet, with what they want. In Claude Code that is: /ratchet <what they want>",
 					]),
 		].join("\n"),
 	};

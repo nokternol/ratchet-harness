@@ -29,3 +29,17 @@ it.each([
 	const reviewers = reviewersFor(models, { CLAUDECODE: "1" });
 	expect(reviewers.map(({ by }) => by)).toEqual(order);
 });
+
+it.each([
+	[{ CLAUDECODE: "1" }, ["openAi", "google", "claude, started afresh,"]],
+	[{ CODEX_THREAD_ID: "a" }, ["claude", "google", "openAi, started afresh,"]],
+	[{ ANTIGRAVITY_AGENT: "1" }, ["claude", "openAi", "google, started afresh,"]],
+	[
+		{ CLAUDECODE: "1", CODEX_THREAD_ID: "a" },
+		["claude", "google", "openAi, started afresh,"],
+	],
+	[{}, ["claude", "openAi", "google"]],
+])("for an agent that sets %j, asks %j in turn", (env, order) => {
+	const reviewers = reviewersFor([google, openAi, claude], env);
+	expect(reviewers.map(({ by }) => by)).toEqual(order);
+});
