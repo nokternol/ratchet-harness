@@ -131,28 +131,127 @@ it("asks each decision, then about the plan as a whole, in one window", async ()
 	]);
 });
 
-const NO_WINDOW = "No window is open. Run: ratchet window open";
-
-it("closes the window once the agent has the owner's reply", async () => {
-	const { next, runs, windows } = await reviewed({
-		planFile: planOf(aChoice("A"), aChoice("B")),
-		decides: ["approve", "Why?"],
+it("stays open from the owner's reply to the next question, and says what goes on", async () => {
+	const { next, windows, steps, edits, isSaved } = await reviewed({
+		planFile: planOf(aChoice("A")),
+		decides: ["Use days"],
 	});
-	expect((await next()).text).toContain("Why?");
-	expect([windows(), (await runs("window", "shut")).text]).toEqual([
-		1,
-		NO_WINDOW,
+	await next();
+	edits(aPlanFile({ approach: "Show days", decisions: aChoice("A") }));
+	await next("It shows days now");
+	expect([windows(), isSaved()]).toEqual([1, true]);
+	expect(steps).toEqual([
+		"Your agent has your reply.",
+		"strong, another model, is checking what your agent changed.",
 	]);
 });
 
-it("opens the window again for the next question", async () => {
-	const { next, windows } = await reviewed({
-		planFile: planOf(aChoice("A")),
-		decides: ["Why?"],
+it("closes the window once the whole plan is agreed", async () => {
+	const { next, runs } = await reviewed();
+	await next();
+	expect((await runs("window", "shut")).text).toContain("No window is open");
+});
+
+/** The owner has replied to A, and the plan was edited after it. */
+const edited = async (telling: Telling & { readonly to: string }) => {
+	const { to, ...rest } = telling;
+	const desk = await reviewed({
+		planFile: aPlanFile({
+			headlines: ["adds one time", "holds a refund"],
+			decisions: [aChoice("A"), aChoice("B")].join("\n"),
+		}),
+		decides: ["Use days"],
+		...rest,
+	});
+	await desk.next();
+	desk.edits(to);
+	return desk;
+};
+
+const noChange = {
+	...{ gone: [], added: [], altered: [], leftOut: [], takenUp: [] },
+	...{ otherLines: 0, asked: [], notAsked: [] },
+};
+
+it("shows what a reply did to the plan before it asks anything more", async () => {
+	const { next, shorts } = await edited({
+		to: aPlanFile({
+			headlines: ["adds one time", 'shows days | "Keep a history of totals"'],
+			decisions: [aChoice("B"), aChoice("C")].join("\n"),
+		}),
+	});
+	await next("It shows days now");
+	expect(shorts.map(({ title }) => title)).toEqual([
+		...["A", "Here is what changes", "B", "C", "Build this plan?"],
+	]);
+	expect(shorts[1]).toMatchObject({
+		changes: {
+			...noChange,
+			gone: ["holds a refund"],
+			added: [{ name: "shows days", source: "said" }],
+			asked: ["C"],
+			notAsked: ["A"],
+		},
+		questions: ["B", "C"],
+	});
+	expect(shorts[2]?.changes).toBeUndefined();
+});
+
+it("shows the changes with the last question when nothing else is left to ask", async () => {
+	const { next, shorts } = await edited({
+		to: aPlanFile({ decisions: "None" }),
+	});
+	await next("Cut");
+	expect(shorts).toHaveLength(2);
+	expect(shorts[1]).toMatchObject({
+		title: "Build this plan?",
+		changes: { gone: ["holds a refund"], notAsked: ["A", "B"] },
+	});
+});
+
+it("gives the agent what its edit did, with what the other model found", async () => {
+	const { next, asked } = await edited({
+		to: aPlanFile({ decisions: aChoice("B") }),
+		change: "Refunds went",
+	});
+	const { text } = await next("It shows days now");
+	expect(text).toMatch(/- Gone: holds a refund.*Refunds went/s);
+	expect(asked("change")[0]).toContain("- Gone: holds a refund");
+});
+
+it("takes a new answer in place of one that the owner has not seen", async () => {
+	const { next, saw } = await edited({
+		to: aPlanFile({ decisions: aChoice("B") }),
+		change: "Refunds went",
+	});
+	await next("Refunds are in");
+	await next("Refunds are out");
+	const all = saw.join();
+	expect([
+		all.includes("Refunds are in"),
+		all.includes("Refunds are out"),
+	]).toEqual([false, true]);
+});
+
+it("asks again when the lines that a decision shows have changed, and not when they moved", async () => {
+	const showing = (line: number, words: string) =>
+		aPlanFile({
+			approach: `${"More\n".repeat(line - 5)}${words}`,
+			decisions: `${aChoice("A")}\n- Show: plans/time-totals.md:${line}`,
+		});
+	const { next, edits, saw } = await reviewed({
+		planFile: showing(5, "Keep it a year"),
+		decides: ["approve", "Not yet", "Not yet"],
 	});
 	await next();
-	await next("Because it is quick");
-	expect(windows()).toBe(2);
+	edits(showing(7, "Keep it a year"));
+	await next("Moved");
+	edits(showing(7, "Keep it a week"));
+	await next("Shorter");
+	expect(saw.map((one) => one.split(":")[0])).toEqual([
+		...["A", "Build this plan?", "Build this plan?"],
+		...["Here is what changes", "A", "Build this plan?"],
+	]);
 });
 
 it("asks about the whole plan although there is nothing to decide", async () => {
@@ -350,10 +449,10 @@ it("shows an answer although its decision was dropped", async () => {
 	await next();
 	edits(planOf(aChoice("B")));
 	await next("I have dropped it");
-	expect(saw[1]).toBe(
-		"B: Shall I do B?\n\n(A) owner: Wrong question\n\n(A) agent, new: I have dropped it",
+	expect(saw[1]).toMatch(
+		/^Here is what changes.*\(A\) owner: Wrong question\n\n\(A\) agent, new: I have dropped it$/s,
 	);
-	expect(saw[2]).not.toContain("Wrong question");
+	expect(saw[2]).toBe("B: Shall I do B?");
 });
 
 it("names a Show line that is wrong before any window opens", async () => {

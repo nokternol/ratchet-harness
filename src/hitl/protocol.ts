@@ -1,5 +1,35 @@
 import { z } from "zod";
 
+const HeadlineSchema = z.object({
+	name: z.string(),
+	source: z.enum(["said", "found", "guess"]),
+});
+
+/** The plan as headlines of what it does, so that nobody has to read it whole. */
+const ShortSchema = z.object({
+	/** What is different from when the owner last looked. */
+	changes: z
+		.object({
+			gone: z.array(z.string()),
+			added: z.array(HeadlineSchema),
+			altered: z.array(z.string()),
+			leftOut: z.array(z.string()),
+			takenUp: z.array(z.string()),
+			otherLines: z.number().int(),
+			/** Questions that are new, and those that will not be asked now. */
+			asked: z.array(z.string()),
+			notAsked: z.array(z.string()),
+		})
+		.optional(),
+	/** What needs them after this. */
+	questions: z.array(z.string()),
+	guesses: z.array(z.string()),
+	/** What they said, or what the project says already. */
+	settled: z.array(HeadlineSchema),
+	leftOut: z.array(z.string()),
+});
+export type Short = z.infer<typeof ShortSchema>;
+
 /** What stands beside a decision's own words. */
 export const BesideSchema = z.object({
 	/** What was said about it, in the order it was said. */
@@ -15,6 +45,7 @@ export const BesideSchema = z.object({
 			}),
 		)
 		.optional(),
+	short: ShortSchema.optional(),
 	/** The places in the code that it rests on. */
 	shows: z
 		.array(
@@ -65,6 +96,8 @@ export const HarnessCommandSchema = z.discriminatedUnion("type", [
 	}),
 	/** The decision in view no longer waits for them, and why. */
 	z.object({ type: z.literal("WITHDRAW"), text: z.string() }),
+	/** What the agent, or another model, is doing while nothing waits for the owner. */
+	z.object({ type: z.literal("PROGRESS"), text: z.string() }),
 	z.object({
 		type: z.literal("SHOW_NAME"),
 		name: z.string(),

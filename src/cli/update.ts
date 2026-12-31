@@ -1,15 +1,18 @@
 import type { Ending } from "./command-types.ts";
 import { compareVersions, VERSION } from "./version.ts";
 
-const HOME = "https://github.com/nokternol/ratchet-harness";
+export const HOME = "https://github.com/nokternol/ratchet-harness";
 export const INSTALL = `npm install --global ${HOME}/releases/latest/download/ratchet-harness.tgz`;
 
-/** The newest version, from where its page leads. Only this command ever asks. */
-const newest = async (home: string): Promise<string | undefined> => {
+/** The newest version, from where its page leads. */
+export const newest = async (
+	home: string,
+	withinMs = 10_000,
+): Promise<string | undefined> => {
 	try {
 		const page = await fetch(`${home}/releases/latest`, {
 			redirect: "manual",
-			signal: AbortSignal.timeout(10_000),
+			signal: AbortSignal.timeout(withinMs),
 		});
 		const place = page.headers.get("location") ?? "";
 		return /\/v(\d+\.\d+\.\d+)$/.exec(place)?.[1];

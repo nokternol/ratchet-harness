@@ -21,7 +21,11 @@ const DraftSchema = z.strictObject({
 		.optional(),
 	/** The plan as it was when the owner was first asked, or when its changes were last reviewed. */
 	settled: z.string().optional(),
-	/** The owner has said something since then. */
+	/** The plan, and the titles of the questions still open, as the owner last had them in view. */
+	shown: z
+		.strictObject({ plan: z.string(), questions: z.array(z.string()) })
+		.optional(),
+	/** The owner has said something since the last review. */
 	steered: z.boolean().default(false),
 	/** The mark of each decision they agreed to. */
 	agreed: z.array(z.string()).default([]),

@@ -122,6 +122,16 @@ export const drive = ({ repoRoot, runTool, desk }: Driven): Act => {
 			...{ least: 2, most: 2 },
 			act: ([plan = "", why = ""]) => withdraw(plan, why),
 		},
+		progress: {
+			...{ least: 1, most: 1 },
+			act: ([text = ""]) => shown({ type: "PROGRESS", text }),
+		},
+		/** The plan as it was and as it is, in a tab of this name. */
+		compare: {
+			...{ least: 3, most: 3 },
+			act: ([path = "", before = "", after = ""]) =>
+				shown({ type: "SHOW_DIFF", path, before, after }),
+		},
 		file: { least: 1, most: 1, act: ([place = ""]) => showFile(place) },
 		diff: {
 			...{ least: 1, most: 2 },

@@ -21,7 +21,10 @@ export const aPlanFile = ({
 	approach = "Store it in a file",
 	decisions,
 	contract = "src/history.ts",
+	headlines = ["adds one time"],
 }: {
+	/** What the plan's tests show, each with its reason after a bar if it has one. */
+	readonly headlines?: readonly string[];
 	readonly approach?: string;
 	readonly decisions?: string;
 	readonly contract?: string;
@@ -41,8 +44,14 @@ export const aPlanFile = ({
 		"## Tests",
 		"### tests/history.spec.ts",
 		"Judges: src/history.ts",
-		"#### adds one time",
-		"- Then: `expect(total([1])).toBe(1)`",
+		...headlines.flatMap((one) => {
+			const [name = "", because] = one.split(" | ");
+			return [
+				`#### ${name}`,
+				...(because ? [`- Because: ${because}`] : []),
+				"- Then: `expect(total([1])).toBe(1)`",
+			];
+		}),
 		...(decisions === undefined ? [] : ["", "# Decisions", decisions]),
 	].join("\n");
 
@@ -69,7 +78,9 @@ const Seen = z.object({
 			isNew: z.boolean().optional(),
 		}),
 	),
+	short: z.unknown(),
 });
+const Step = z.object({ type: z.literal("PROGRESS"), text: z.string() });
 
 /** What the owner read, as one string: the question, then what was said. */
 const asRead = ({ title, text, talk }: z.infer<typeof Seen>): string =>
@@ -214,7 +225,12 @@ export const aPlanningDesk = async ({
 			void window.isLetGo().then(async () => {
 				for (const one of await window.hears(0)) {
 					const seen = Seen.safeParse(one);
-					if (seen.success) saw.push(asRead(seen.data));
+					if (seen.success) {
+						saw.push(asRead(seen.data));
+						shorts.push({ title: seen.data.title, ...Object(seen.data.short) });
+					}
+					const step = Step.safeParse(one);
+					if (step.success) steps.push(step.data.text);
 				}
 			});
 			const before = shown;
@@ -232,6 +248,8 @@ export const aPlanningDesk = async ({
 		},
 	};
 	const saw: string[] = [];
+	const shorts: { readonly title: string; readonly changes?: object }[] = [];
+	const steps: string[] = [];
 	const said: string[] = [];
 	const say = (line: string): void => {
 		said.push(line);
@@ -265,6 +283,10 @@ export const aPlanningDesk = async ({
 		shown: () => shown,
 		/** What each window showed, once it has gone. */
 		saw,
+		/** The plan in short, as it stood beside each decision. */
+		shorts,
+		/** What the owner was told while nothing waited for them. */
+		steps,
 		runs,
 		/** Runs next until the plan has been reviewed. */
 		reviewed: () => runs("next", "time-totals"),

@@ -10,6 +10,14 @@ export {
 	REVIEW_PROMPT,
 	TICKETS_GUIDANCE,
 } from "./guidance.ts";
+export {
+	changesBetween,
+	inLines,
+	leftOutOf,
+	type PlanChanges,
+	type Source,
+	sourceOf,
+} from "./headlines.ts";
 export { namesFile } from "./names-file.ts";
 export { type PlanDecision, readDecisions } from "./read-decisions.ts";
 export { readPlanFile } from "./read-plan-file.ts";

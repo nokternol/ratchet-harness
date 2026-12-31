@@ -19,14 +19,19 @@ import {
 } from "../planning/index.ts";
 import { listProblems, testListIn } from "../test-writer/index.ts";
 import type { Ending, Place } from "./command-types.ts";
+import { ownGuidance } from "./own-guidance.ts";
 
-const formatSaved = (plan: ExecutionPlan, { talk }: Draft): string => {
+const formatSaved = (
+	plan: ExecutionPlan,
+	{ talk }: Draft,
+	repoRoot: string,
+): string => {
 	const grades = new Map(plan.slices.map((s) => [s.id, s.complexity]));
 	return [
 		`The owner approved ${plan.plan_id}. It is cut into ${plan.slices.length} parts:`,
 		...plan.execution_order.map((id) => `- ${id} (${grades.get(id)})`),
 		"",
-		RECORD_GUIDANCE,
+		`${RECORD_GUIDANCE}${ownGuidance(repoRoot, "record")}`,
 		...(talk.length > 0
 			? [
 					"What was said:",
@@ -108,5 +113,5 @@ export const cutApproved = async (
 	if (problems.length > 0)
 		return { exitCode: 1, text: problems.map(describeProblem).join("\n") };
 	endDraft(repoRoot, name);
-	return { exitCode: 0, text: formatSaved(plan, draft) };
+	return { exitCode: 0, text: formatSaved(plan, draft, repoRoot) };
 };

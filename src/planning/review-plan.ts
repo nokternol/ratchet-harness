@@ -22,7 +22,14 @@ interface Reviewing extends Looking {
 	readonly ask: string;
 	readonly plan: string;
 	/** The plan as it was, and what the owner has said since. */
-	readonly change?: { readonly before: string; readonly said: string };
+	readonly change?: {
+		readonly before: string;
+		readonly said: string;
+		/** What the edit did, worked out by code. */
+		readonly did: string;
+	};
+	/** What this project adds to what the reviewer is told. */
+	readonly also?: string;
 }
 
 /** The files that the plan names and the project's settings, as they are now, as many as fit. */
@@ -47,15 +54,16 @@ const codeFor = ({ plan, repoFiles, read }: Reviewing): string => {
 
 /** Has another model attack a plan, or what a change to it broke. It starts with the code the plan names, and may ask to see more. */
 export const reviewPlan = async (reviewing: Reviewing): Promise<string> => {
-	const { model, ask, plan, change, repoFiles } = reviewing;
+	const { model, ask, plan, change, repoFiles, also = "" } = reviewing;
 	const plans = change
 		? [
 				`# What the owner said\n${change.said}`,
+				`# What the edit did, worked out by code\n${change.did}`,
 				`# The plan before\n${change.before}`,
 				`# The plan now\n${plan}`,
 			]
 		: [`# The plan\n${plan}`];
-	const system = `${change ? CHANGE_REVIEW_PROMPT : REVIEW_PROMPT}\n\n${REVIEW_TOOLS}`;
+	const system = `${change ? CHANGE_REVIEW_PROMPT : REVIEW_PROMPT}\n\n${REVIEW_TOOLS}${also}`;
 	let user = [
 		`# The ask, word for word\n${ask}`,
 		...plans,

@@ -14,7 +14,7 @@ it.each([
 	"Where sessions live",
 	"Sessions move to the database.",
 	"Everyone is signed out once.",
-	"Decision 2 of 5",
+	"3 more to agree after this",
 ])("shows %s", (words) => {
 	expect(shown().textContent).toContain(words);
 });

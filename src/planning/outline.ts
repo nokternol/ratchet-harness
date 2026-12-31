@@ -17,26 +17,42 @@ const inCode = (lines: readonly string[]): readonly boolean[] => {
 	});
 };
 
+/** Marks each line that is in a section of one of these names, at the top two levels. */
+const inSections = (
+	lines: readonly string[],
+	names: readonly string[],
+): readonly boolean[] => {
+	const code = inCode(lines);
+	let level = 0;
+	return lines.map((line, at) => {
+		const [, hashes, title = ""] = (!code[at] && HEADING.exec(line)) || [];
+		if (hashes) {
+			const isNamed = names.includes(title.trim().toLowerCase());
+			if (hashes.length <= 2 && isNamed) level = hashes.length;
+			else if (level && hashes.length <= level) level = 0;
+		}
+		return level > 0;
+	});
+};
+
 /** The words without the sections of these names, at the top two levels. */
 export const withoutSections = (
 	words: string,
 	names: readonly string[],
 ): string => {
 	const lines = words.split(/\r?\n/);
-	const code = inCode(lines);
-	let dropped = 0;
+	const isIn = inSections(lines, names);
 	return lines
-		.filter((line, at) => {
-			const [, hashes, title = ""] = (!code[at] && HEADING.exec(line)) || [];
-			if (hashes) {
-				const isNamed = names.includes(title.trim().toLowerCase());
-				if (hashes.length <= 2 && isNamed) dropped = hashes.length;
-				else if (dropped && hashes.length <= dropped) dropped = 0;
-			}
-			return dropped === 0;
-		})
+		.filter((_, at) => !isIn[at])
 		.join("\n")
 		.trim();
+};
+
+/** The section of this name, at the top two levels, with its heading. */
+export const sectionNamed = (words: string, name: string): string => {
+	const lines = words.split(/\r?\n/);
+	const isIn = inSections(lines, [name]);
+	return lines.filter((_, at) => isIn[at]).join("\n");
 };
 
 /** The same words with every heading this many levels lower, so that they fit under another. */

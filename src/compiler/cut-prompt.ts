@@ -11,6 +11,7 @@ You are given the plan, the decision receipt the owner approved, and the repo's 
 - Do not decide how hard a slice is, or how many tries it gets. Give the signals, and code decides.
 - Each acceptance criterion is a behaviour that a test can show. Never write one that asks the model to report or decide something.
 - Do not add work the plan does not hold.
+- Whoever made the plan writes its decision records and other documents. No slice writes one, unless documents are what the plan is for.
 
 The signals:
 - estimated_file_count: how many files it writes.

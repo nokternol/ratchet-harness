@@ -19,6 +19,7 @@ import {
 } from "../planning/index.ts";
 import { listProblems, testListIn } from "../test-writer/index.ts";
 import type { Ending, Place } from "./command-types.ts";
+import { ownGuidance } from "./own-guidance.ts";
 import { isCut, planName } from "./plan-place.ts";
 
 /** What would stop this ticket from being built by someone who has nothing else. */
@@ -113,7 +114,7 @@ export const tickets = async (
 				return `- ${file}.md and ${file}.ratchet.json: ${title}${first && ` (needs ${first})`}`;
 			}),
 			"",
-			TICKETS_GUIDANCE,
+			`${TICKETS_GUIDANCE}${ownGuidance(repoRoot, "tickets")}`,
 		].join("\n"),
 	};
 };

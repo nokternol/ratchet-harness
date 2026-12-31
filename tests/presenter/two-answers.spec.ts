@@ -153,5 +153,5 @@ it("says what to do if the agent has stopped listening", () => {
 	const page = asking();
 	page.types("Why now?");
 	page.presses("Enter");
-	expect(page.text()).toContain("tell it to carry on");
+	expect(page.text()).toContain("tell your agent to carry on");
 });

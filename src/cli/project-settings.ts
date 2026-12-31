@@ -15,6 +15,8 @@ import {
 	type GateSetup,
 } from "../gates/index.ts";
 
+const GuidanceSchema = z.array(z.string().trim().min(1));
+
 const TestCommandSchema = CommandSchema.extend({
 	/** Runs one test file, whose path takes the place of {file}. */
 	runOne: z
@@ -36,9 +38,24 @@ const SettingsSchema = z.strictObject({
 		.default({}),
 	protects: z.array(z.string().min(1)).default([]),
 	advice: z.array(AdviceSchema).default([]),
+	/** Added to what an agent or a reviewer is told at each step of a plan. */
+	guidance: z
+		.strictObject({
+			plan: GuidanceSchema,
+			decide: GuidanceSchema,
+			reply: GuidanceSchema,
+			review: GuidanceSchema,
+			record: GuidanceSchema,
+			tickets: GuidanceSchema,
+		})
+		.partial()
+		.default({}),
+	/** Whether starting a plan may ask, once a day, if a newer version is out. */
+	updates: z.boolean().default(true),
 	...LimitsSchema.shape,
 });
 export type ProjectSettings = z.infer<typeof SettingsSchema>;
+export type GuidanceStep = keyof ProjectSettings["guidance"];
 
 /** Reads ratchet.json, if the project has one. */
 export const readSettings = (repoRoot: string): ProjectSettings | undefined => {

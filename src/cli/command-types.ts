@@ -9,6 +9,8 @@ export interface Place {
 	/** The user's list of models. */
 	readonly modelList: string;
 	readonly env: Readonly<Record<string, string | undefined>>;
+	/** Where new versions are published. Without it, starting a plan never looks. */
+	readonly releases?: string;
 }
 /** How a command ends: 0 is good, 1 is work left to do, 2 is that it could not run. */
 export interface Ending {

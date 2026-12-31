@@ -56,7 +56,7 @@ Or follow the same steps. They work from any version:
 | `ratchet.json` and `ratchet.config.ts` | Never changed. `ratchet init` finds advice for a check that is gone, files that are not there, and checks whose program is missing |
 | Plans in progress                      | Kept                                                                                                                               |
 
-From 0.2.0, `ratchet update` says whether there is a newer version, and every command warns when a project was set up with another one. During alpha, a new version may need you to change a setting. If so, [CHANGELOG.md](CHANGELOG.md) says what to do, and `ratchet init` shows it.
+Your agent tells you when a newer version is out, as you start a plan. From 0.2.0, `ratchet update` says whether there is a newer version, and every command warns when a project was set up with another one. During alpha, a new version may need you to change a setting. If so, [CHANGELOG.md](CHANGELOG.md) says what to do, and `ratchet init` shows it.
 
 ## Use
 
@@ -88,8 +88,10 @@ The agent mends the plan file and runs `ratchet next <name>` again. Another mode
 - **Make room.** Drag the bars between the parts of the window. "Put sizes back" undoes it, and so does the next decision.
 - **Answer where you like.** Reply in the window, or just tell your agent in the chat. Only the Agree button agrees, once you have seen the end of the question.
 - **Reply with anything.** Ask why, disagree, or say the question is wrong. Talk never counts as a yes.
-- **The window closes once your agent has your answer.** It opens again when there is something new to decide. It stays open if you have typed something and not sent it.
-- **If you change your mind,** the agent first checks what that breaks and tells you. It then changes only those parts. What you agreed stays agreed unless its words change.
+- **See what your reply did.** The window stays open and says what your agent is doing. It then lists what is gone, new or altered in the plan, and which questions were added or dropped. Ratchet works that list out itself, so your agent cannot leave anything off it.
+- **Read headlines, not the plan.** Each thing the plan does is one line. The questions left and your agent's guesses are on top, and the rest is folded away.
+- **The window closes once you agree the whole plan.** You can shut it at any time. It opens again when your agent carries on.
+- **If you change your mind,** the agent first checks what that breaks and tells you. It then changes only those parts. What you agreed stays agreed unless its words change, or the lines it showed you do.
 - **If the agent has gone quiet,** tell it to carry on. Nothing is lost if a session ends: any new session can pick the plan up.
 
 ### Save the work as tickets
@@ -200,11 +202,30 @@ The harness ships with no advice for any model or language. You add what your ow
 - When a model gets stuck, the harness finds out why. If a sentence of advice would have helped, it offers one for you to accept. It never adds any itself.
 - Advice changes what a model is told. It can never change what counts as a pass.
 
+### Add your own guidance
+
+An update replaces the harness's own guidance, so never edit that. Put yours in `ratchet.json`, where no update touches it:
+
+```json
+{
+	"guidance": {
+		"plan": ["We release on Fridays, so a plan must be safe to stop halfway."],
+		"review": ["Check every price against docs/tax.md."]
+	}
+}
+```
+
+- The steps are `plan`, `decide` (writing the questions), `reply` (answering you), `review` (the other company's model), `record` and `tickets`.
+- Yours comes after the built-in words and never replaces them.
+- If the built-in words are wrong, open an issue or a pull request, so that everyone gets the change.
+
+### Set your limits
+
 `tries` and `mutationScore` in `ratchet.json` set your own limits for each kind of work, such as `"tries": { "T1": 5 }`. The defaults come from trials of a few models on one project, so change them to suit yours.
 
 ## What leaves your machine
 
-The reviewer is sent your request, the plan, the names of the project's files, and the text of the files that the plan names, and of the build files at the project's root. To check a finding, it may ask for any other file, or for the lines that hold a word. If you change the plan by replying, it is also sent what you and the agent said about it. The builders are sent the files they work on. A file that git ignores is never sent to the reviewer. `ratchet update` asks GitHub for the newest version, and sends nothing about you or the project.
+The reviewer is sent your request, the plan, the names of the project's files, and the text of the files that the plan names, and of the build files at the project's root. To check a finding, it may ask for any other file, or for the lines that hold a word. If you change the plan by replying, it is also sent what you and the agent said about it. The builders are sent the files they work on. A file that git ignores is never sent to the reviewer. `ratchet update` asks GitHub for the newest version, and so does starting a plan, at most once a day. Neither sends anything about you or the project. Set `"updates": false` in `ratchet.json` to stop the daily one.
 
 ## Limits
 

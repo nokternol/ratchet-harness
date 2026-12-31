@@ -14,6 +14,8 @@
 	--on-accent: light-dark(oklch(99% 0.005 258), oklch(20% 0.04 258));
 	--tint: light-dark(oklch(94.5% 0.025 258), oklch(29% 0.045 258));
 	--mark: light-dark(oklch(95.5% 0.065 98), oklch(32% 0.05 92));
+	--less: light-dark(oklch(45% 0.16 28), oklch(79% 0.11 28));
+	--more: light-dark(oklch(42% 0.11 150), oklch(82% 0.12 150));
 	--code-keyword: light-dark(oklch(44% 0.17 305), oklch(80% 0.11 305));
 	--code-string: light-dark(oklch(42% 0.1 150), oklch(82% 0.11 150));
 	--code-comment: light-dark(oklch(47% 0.02 265), oklch(74% 0.025 265));
@@ -559,6 +561,98 @@ h1 {
 	background: var(--tint);
 	color: var(--accent-strong);
 	font-weight: 600;
+}
+
+/* The plan in headlines */
+
+.headlines {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.headlines :is(th, td) {
+	padding: 0.35rem 0.75rem 0.35rem 0;
+	border-top: 1px solid var(--line);
+	text-align: left;
+	vertical-align: baseline;
+}
+
+.headlines th {
+	width: 1%;
+	color: var(--soft);
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.headlines .less {
+	color: var(--less);
+}
+
+.headlines .more {
+	color: var(--more);
+}
+
+.headlines td:last-child {
+	width: 1%;
+	padding-right: 0;
+	text-align: right;
+	white-space: nowrap;
+}
+
+.source {
+	color: var(--soft);
+	font-size: 0.8125rem;
+}
+
+.source.guess {
+	padding: 0.05rem 0.4rem;
+	border-radius: 4px;
+	background: var(--mark);
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.changes > .hint {
+	margin-top: 0.4rem;
+}
+
+.rest summary {
+	padding-left: 0;
+	color: var(--soft);
+	font-size: 0.875rem;
+}
+
+/* Between their answer and the next question */
+
+.working blockquote {
+	margin: 0.75rem 0 0;
+	padding: 0.6rem 0.9rem;
+	border-radius: 6px;
+	background: var(--ground);
+	white-space: pre-line;
+}
+
+.steps {
+	margin: 0.75rem 0 1rem;
+	padding: 0;
+	list-style: none;
+}
+
+.steps li {
+	display: flex;
+	gap: 0.75rem;
+	padding-block: 0.3rem;
+	color: var(--soft);
+}
+
+.steps li:last-child {
+	color: var(--ink);
+	font-weight: 550;
+}
+
+.steps time {
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
 }
 
 /* It has a row of its own, so that it never covers the question. */

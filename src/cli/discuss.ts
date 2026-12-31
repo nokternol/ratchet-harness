@@ -1,4 +1,4 @@
-import { placeIn, tellWindow } from "../hitl/index.ts";
+import { placeIn, type Short, tellWindow } from "../hitl/index.ts";
 import type { Draft, PlanDecision } from "../planning/index.ts";
 
 export type OwnerSays =
@@ -8,6 +8,8 @@ export type OwnerSays =
 	| { readonly kind: "gone" };
 
 const REPLY = "reply: ";
+/** The tab that sets the plan beside how it was. */
+const COMPARED = "Changes to the plan";
 
 interface Talk {
 	/** All that was said about this plan, in order. */
@@ -38,8 +40,15 @@ export const putToOwner = async (
 		place,
 		plan,
 		version,
+		short,
+		before,
+		now,
 		...talk
 	}: Talk & {
+		readonly short: Short;
+		/** The plan as the owner last saw it, if it has changed, and as it is. */
+		readonly before: string | undefined;
+		readonly now: string;
 		readonly place: string;
 		readonly plan: string;
 		/** Changes with any word of what an agreement would cover. */
@@ -55,6 +64,12 @@ export const putToOwner = async (
 				`"${decision.title}" cannot show ${file}: ${shown.text}. Mend its Show line`,
 			);
 	}
+	await tellWindow(
+		socketPath,
+		before === undefined
+			? ["close", COMPARED]
+			: ["compare", COMPARED, before, now],
+	);
 	const reply = await tellWindow(socketPath, [
 		"decide",
 		decision.title,
@@ -65,6 +80,7 @@ export const putToOwner = async (
 		JSON.stringify({
 			talk: talkBeside(decision.title, talk),
 			shows: shows.map(placeIn),
+			short,
 		}),
 	]);
 	if (!reply?.ok) return { kind: "gone" };

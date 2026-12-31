@@ -2,6 +2,25 @@
 
 Ratchet is in alpha until 1.0.0, so a new version may ask you to change something. Newest first. What you must do is under "On each computer" and "In each project". `ratchet init` shows both after an update.
 
+## 0.3.0
+
+- **See what your reply did to the plan.** The window stays open after a reply and says what your agent is doing. It then lists what is gone, new or altered, and the questions added or dropped. Ratchet works the list out itself.
+- **A plan is now short to read.** Each thing it does is one headline, marked as something you said, something in the project, or a guess. Guesses and open questions come first.
+- **The other company's model checks each change before you see it.** Before, it checked once, after you had agreed everything.
+- **You are asked again if the lines shown with something you agreed have changed.** You are not asked again if they only moved.
+- **Add your own guidance** to each step of a plan, with `"guidance"` in `ratchet.json`. Updates never touch it.
+- **Cheap models no longer write a plan's decision records.** Your agent was told to write them too, so the work was done twice.
+- **Your agent tells you when a newer version is out,** as you start a plan. It asks GitHub at most once a day. `"updates": false` in `ratchet.json` stops it.
+
+### On each computer
+
+- Nothing.
+
+### In each project
+
+- Commit the new skill files.
+- In a plan you are part way through, your agent may ask again about something you agreed. Its behaviours show as guesses until your agent gives each a reason.
+
 ## 0.2.3
 
 - The decision window closes as soon as your agent has your answer, and opens again for the next question. Before, it stayed open with nothing to do in it. It still stays if you have typed something and not sent it.

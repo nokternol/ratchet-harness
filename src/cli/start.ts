@@ -4,6 +4,8 @@ import { PlanIdSchema } from "../compiler/index.ts";
 import { PLAN_GUIDANCE } from "../planning/index.ts";
 import { check } from "./check.ts";
 import type { Ending, Place } from "./command-types.ts";
+import { newerVersion } from "./newer-version.ts";
+import { ownGuidance } from "./own-guidance.ts";
 import { planFile } from "./plan-place.ts";
 
 /** Makes a plan file from the owner's own words, and says how to plan. A project that fails its own checks is refused now, before anyone spends time or money: no build in it could pass. */
@@ -38,6 +40,6 @@ export const start = async (
 	writeFileSync(join(repoRoot, file), `# Ask\n\n${words}\n`);
 	return {
 		exitCode: 0,
-		text: `Made ${file}, which holds the owner's words.\n\n${PLAN_GUIDANCE}\n\nThen run: ratchet next ${name}\nAnother model reviews the plan then, which can take some minutes.`,
+		text: `Made ${file}, which holds the owner's words.\n\n${PLAN_GUIDANCE}${ownGuidance(repoRoot, "plan")}\n\nThen run: ratchet next ${name}\nAnother model reviews the plan then, which can take some minutes.${await newerVersion(place)}`,
 	};
 };

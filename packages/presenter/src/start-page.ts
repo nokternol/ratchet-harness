@@ -8,7 +8,7 @@ import { quietGate } from "./quiet-gate.ts";
 import type { CodeLink } from "./words.ts";
 
 const LOST_MESSAGE =
-	"The harness has stopped. Nothing was approved. You can close this window.";
+	"The harness has stopped. Nothing was approved. You can close this window. Tell your agent to carry on, and it opens a new one.";
 
 const noModifier = (event: KeyboardEvent): boolean =>
 	!event.ctrlKey && !event.altKey && !event.metaKey;
@@ -163,6 +163,9 @@ export const startPage = ({ root, link, now, close }: PageSetup): void => {
 				return;
 			case "WITHDRAW":
 				decision.withdraw(command.text);
+				return;
+			case "PROGRESS":
+				decision.progress(command.text);
 				return;
 			case "SET_DECISION":
 				putSizesBack();

@@ -35,7 +35,7 @@ export interface PageRequest {
 /** What can be shown beside a decision. */
 export type Shown = Extract<
 	HarnessCommand,
-	{ type: "OPEN_FILE" | "SHOW_DIFF" | "CLOSE_TAB" }
+	{ type: "OPEN_FILE" | "SHOW_DIFF" | "CLOSE_TAB" | "PROGRESS" }
 >;
 export type ShownDecision = Omit<
 	Extract<HarnessCommand, { type: "SET_DECISION" }>,

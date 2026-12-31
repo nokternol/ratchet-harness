@@ -12,6 +12,7 @@ import {
 	type Ticket,
 } from "../planning/index.ts";
 import type { Ending, Place } from "./command-types.ts";
+import { ownGuidance } from "./own-guidance.ts";
 import { isCut, planFile } from "./plan-place.ts";
 
 /** What has moved since the ticket was made, for the agent to look at first. */
@@ -82,7 +83,7 @@ export const pickUp = async (file: string, place: Place): Promise<Ending> => {
 		text: [
 			`Made ${planFile(name)} from the ticket.`,
 			[...missing(ticket, repoRoot), await sinceThen(ticket, place)].join("\n"),
-			PICKUP_GUIDANCE,
+			`${PICKUP_GUIDANCE}${ownGuidance(repoRoot, "plan")}`,
 			`Then run: ratchet next ${name}\nAnother model reviews it, and the owner approves it, as with any plan.`,
 		].join("\n\n"),
 	};

@@ -1,3 +1,4 @@
+import { changesTable, planInShort } from "./headlines.ts";
 import type { ShownDecision } from "./page-types.ts";
 import { type CodeLink, layOut } from "./words.ts";
 
@@ -10,8 +11,8 @@ export interface DecisionLinks {
 
 /** What the page must know about where things are. */
 export interface ShownParts {
-	/** The end of the question's own words. */
-	readonly question: HTMLElement;
+	/** All that they must have had in view before they can agree, and what to call the last of it. */
+	readonly mustRead: { readonly end: HTMLElement; readonly what: string };
 	/** The first thing said that the owner has not seen. */
 	readonly firstNew: HTMLElement | undefined;
 }
@@ -70,6 +71,11 @@ export const showDecision = (
 		return item;
 	});
 
+	const { short, index, total } = decision;
+	const left = total - index;
+	const changes = short?.changes && changesTable(doc, short.changes);
+	const { needs, rest } = short ? planInShort(doc, short) : {};
+
 	const part = (title: string, className: string, items: HTMLElement[]) =>
 		items.length > 0
 			? [make("h2", "", title), make("ul", className, ...items)]
@@ -77,10 +83,22 @@ export const showDecision = (
 
 	root.replaceChildren(
 		make("h1", "", decision.title),
-		make("p", "progress", `Decision ${decision.index} of ${decision.total}`),
+		make(
+			"p",
+			"progress",
+			left > 0 ? `${left} more to agree after this` : "The last thing to agree",
+		),
 		question,
+		...(changes ? [changes, ...part("What was said", "talk", said)] : []),
 		...part("The code behind this", "places", places),
-		...part("What was said", "talk", said),
+		...[needs, rest].flatMap((one) => one ?? []),
+		...(changes ? [] : part("What was said", "talk", said)),
 	);
-	return { question, firstNew };
+	const mustRead = (() => {
+		/** The last yes takes in every guess. */
+		if (needs && left === 0) return { end: needs, what: "guesses" };
+		if (changes) return { end: changes, what: "changes" };
+		return { end: question, what: "question" };
+	})();
+	return { mustRead, firstNew };
 };

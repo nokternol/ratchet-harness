@@ -6,6 +6,7 @@ import {
 	type ShownParts,
 	showDecision,
 } from "./show-decision.ts";
+import { nowAt, workingView } from "./working-view.ts";
 
 interface Told {
 	readonly links: DecisionLinks;
@@ -25,11 +26,13 @@ export interface DecisionPane {
 	show(decision: ShownDecision): void;
 	/** Takes the answers away, says why, and keeps what they were typing in view. */
 	withdraw(why: string): void;
+	/** Says what is going on, while nothing waits for them. */
+	progress(text: string): void;
 	/** Puts the cursor in the reply box. False when nothing waits for a reply. */
 	startReply(): boolean;
 	/** Whether words that they typed and never sent are in view. */
 	holdsWords(): boolean;
-	/** What they had typed when the harness went, or nothing when no decision waited. */
+	/** What they had typed when the harness went, or nothing when they had no more to hear. */
 	lose(): { readonly unsent: string } | undefined;
 }
 
@@ -64,7 +67,9 @@ export const decisionPane = (
 
 	let waiting: { readonly id: number; readonly title: string } | undefined;
 	let parts: ShownParts | undefined;
-	let hasReadQuestion = false;
+	/** They have answered, and wait for their agent. */
+	let isWorking = false;
+	let hasRead = false;
 	let kept: Unsent | undefined;
 	let withdrawnWords = "";
 	let clicks = quietGate(now());
@@ -78,9 +83,9 @@ export const decisionPane = (
 		send: (text) => {
 			if (!waiting) return;
 			const { id } = waiting;
-			answered(
-				"Sent to your agent. If nothing happens here, tell it to carry on.",
-			);
+			answered("");
+			startWork("Working on your reply", text);
+			working.add("Sent to your agent.");
 			reply(id, text);
 		},
 		change: () => look(),
@@ -96,18 +101,27 @@ export const decisionPane = (
 	const unsentPart = doc.createElement("div");
 	unsentPart.className = "unsent";
 
+	const working = workingView(doc, () => nowAt(new Date()));
+	const startWork = (title: string, words = ""): void => {
+		isWorking = true;
+		working.start(title, words);
+		reading.replaceChildren(working.element);
+		reading.scrollTop = 0;
+	};
+
 	/** Why they cannot agree yet, or nothing when they can. */
 	const whyNot = (): string => {
 		if (box.words()) return "Send or clear your reply before you agree.";
-		return hasReadQuestion ? "" : "Read to the end of the question to agree.";
+		return hasRead || !parts
+			? ""
+			: `Read to the end of the ${parts.mustRead.what} to agree.`;
 	};
 
 	/** Brings the page in line with what is typed and what is in view. */
 	const look = (): void => {
 		if (!waiting || !parts) return;
 		const { bottom } = reading.getBoundingClientRect();
-		hasReadQuestion ||=
-			parts.question.getBoundingClientRect().bottom <= bottom + 1;
+		hasRead ||= parts.mustRead.end.getBoundingClientRect().bottom <= bottom + 1;
 		const { firstNew } = parts;
 		toReply.hidden =
 			!firstNew || firstNew.getBoundingClientRect().top <= bottom - 32;
@@ -122,10 +136,9 @@ export const decisionPane = (
 		answers.remove();
 		toReply.hidden = true;
 		/** The answers went, and the words kept from an earlier decision with them. */
-		say(
-			kept ? `${words} Not sent, about “${kept.title}”: ${kept.text}` : words,
-			true,
-		);
+		const unsent = kept ? `Not sent, about “${kept.title}”: ${kept.text}` : "";
+		const all = [words, unsent].filter(Boolean).join(" ");
+		say(all, all !== "");
 		doc.title = "Waiting for your agent";
 	};
 
@@ -187,7 +200,8 @@ export const decisionPane = (
 			parts = showDecision(reading, decision, links);
 			reading.scrollTop = 0;
 			waiting = { id: decision.id, title: decision.title };
-			hasReadQuestion = false;
+			hasRead = false;
+			isWorking = false;
 			clicks = quietGate(now());
 			showKept();
 			answers.replaceChildren(unsentPart, box.element, hint, agreeButton);
@@ -200,7 +214,14 @@ export const decisionPane = (
 			if (!waiting) return;
 			const unsent = setAside();
 			withdrawnWords = unsent;
-			answered(unsent ? `${why} You had not sent: ${unsent}` : why);
+			answered(unsent ? `You had not sent: ${unsent}` : "");
+			startWork("Your agent is working");
+			working.add(why);
+		},
+		progress: (text) => {
+			if (waiting) return;
+			if (!isWorking) startWork("Your agent is working");
+			working.add(text);
 		},
 		startReply: () => {
 			if (!waiting) return false;
@@ -210,8 +231,9 @@ export const decisionPane = (
 		holdsWords: () =>
 			box.words() !== "" || withdrawnWords !== "" || kept !== undefined,
 		lose: () => {
-			if (!waiting) return undefined;
+			if (!waiting && !isWorking) return undefined;
 			waiting = undefined;
+			isWorking = false;
 			return { unsent: box.words() };
 		},
 	};

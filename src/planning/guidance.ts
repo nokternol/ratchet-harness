@@ -15,7 +15,10 @@ Using all of this, rewrite my request as exactly what they would have asked for.
 
 /** The form of a plan file. Code reads it, and cheap models build from it alone. It leans to no language: the agent knows its own. */
 const PLAN_FORM = `# Plan
-<what you understood, what you leave out, what you guessed, and the approach>
+<what you understood, what you guessed, and the approach>
+
+## Left out
+- <each thing that the owner might expect and will not get>
 
 ## Contract
 ### <path of a source file>
@@ -29,13 +32,14 @@ const PLAN_FORM = `# Plan
 ## Tests
 ### <path of a test file>
 Judges: <the source files it tests>
-#### <what the test shows, in plain words>
+#### <a headline: one thing this does, in words the owner would use>
+- Because: <"the owner's exact words" in quotes, or the path of the project file that says so, or the word guess>
 - Protects: <what the owner can rely on>
 - Given: <real inputs, as code>
 - Then: \`<one assertion with its exact result, as code in the project's own test library>\`
 - Catches: <the mistake it would find>
 
-Keep these headings and labels as they are, and fill in the rest. Judges names only source files, with commas between them. Each contract file is judged by a test file. List new tests in a new file, as the harness never changes a test file that is there already. No two tests share a name. Add "- Passes already: <why>" to a test that rightly passes before anything is built. If the tests exist already, write "None" and why under Tests.`;
+Keep these headings and labels as they are, and fill in the rest. The owner sees the plan as these headlines, with the guesses first, so keep each word for word for as long as it stays true. Judges names only source files, with commas between them. Each contract file is judged by a test file. List new tests in a new file, as the harness never changes a test file that is there already. No two tests share a name. Add "- Passes already: <why>" to a test that rightly passes before anything is built. If the tests exist already, write "None" and why under Tests.`;
 
 export const PLAN_GUIDANCE = `${deeper("the plan for what is under Ask", "a top professional in the field of this request, in a codebase like this one,")}
 
@@ -43,6 +47,7 @@ What you could not know:
 - Cheap models write the tests and the code from this file alone. They see one part at a time, and only its tests judge them. Whatever you leave open, they will guess.
 - Another company's model attacks the plan next, so give your sources, methods and proof a line each for it to test.
 - You write no code. Once the owner approves, you write the documents that the plan names. The why that a future maintainer could not work out from the code belongs in a decision record, never in a comment.
+- The owner holds the plan to what the Ask needs today. Anything for a future that nobody has asked about is as much a fault as anything missing.
 - The owner's time is the dearest thing here. Ask only if two readings of their words would lead to different results.
 
 Put the plan below the Ask, which stays as it is, in exactly this form, because code reads it:
@@ -88,7 +93,8 @@ export const REVIEW_PROMPT = `${deeper("an attack on this plan", "a top principa
 What you could not know:
 - Cheap models build it exactly as written. They see one part at a time, and only its tests judge them.
 - So the faults that matter are those where every listed test passes and the result still fails the owner.
-- The plan names its own sources, methods and proof. Those are claims too.
+- What is there for a need that nobody has yet is a fault too, and so is a finding of yours that asks for it.
+- The plan names its own sources, methods and proof. Those are claims too, and so is each Because.
 
 Keep all that thinking to yourself. Your reply holds only findings, worst first: what the owner would see go wrong, the evidence, how bad it is, and the smallest change that prevents it. Leave out anything they would not notice. If the plan is sound, say only SOUND.`;
 
@@ -96,9 +102,9 @@ export const CHANGE_REVIEW_PROMPT = `${deeper("a check on what a change to this 
 
 What you could not know:
 - The plan was changed after its owner answered questions about it. You have it before and after, what they said, and the code. Their answers are settled.
-- The rest of the plan was reviewed before. Only what the change broke matters now: something that contradicts their answer or the code, or a new choice they would be sorry not to have been asked about.
+- The rest of the plan was reviewed before. Only the change matters now: whatever contradicts their answer or the code, whatever their words called for and did not get, whatever was lost or added that they did not call for, or a new choice they would be sorry not to have been asked about.
 
-Keep all that thinking to yourself. Your reply holds only what broke. For each, quote both sides, say what they would see go wrong, and whether the author can mend it or the owner must choose. If nothing broke, say only SOUND.`;
+Keep all that thinking to yourself. Your reply holds only what is wrong with the change. For each, quote both sides, say what they would see go wrong, and whether the author can mend it or the owner must choose. If nothing is, say only SOUND.`;
 
 /** What to do with the owner's words, before touching the plan. */
 export const REPLY_GUIDANCE = `${deeper("your answer to them", "a top professional who had to live with this plan and keep this owner's trust")}
@@ -107,7 +113,9 @@ What you could not know:
 - They may be asking, deciding, or telling you that the question itself is wrong. If it is wrong, drop it and bring the right one.
 - If their answer breaks something they would care about, they need to hear that before you change the plan.
 - What they have agreed stays agreed for as long as its words are the same, so change only what their answer touches.
-- They see only your answer, beside the decision, and need it in plain, everyday words.`;
+- They see your answer beside a list, worked out by code, of each headline and question that you added, took out or altered. You answer for every line of it.
+- Each question costs them. Find the shortest way from here to a plan they can agree: take out what their answer settles, and ask only what still needs them.
+- They need your answer in plain, everyday words.`;
 
 /** Said once the owner has approved, so that a record holds what was agreed and not a draft of it. Writing it is implementation, so it is guarded. */
 export const RECORD_GUIDANCE = `Before you build, write the documents that the plan names, where this project keeps them and in its own form.

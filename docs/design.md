@@ -105,6 +105,7 @@ graph LR
 - An approved plan can be saved as tickets and built later from any copy of the project ([ADR 24](adr/0024-a-part-can-wait-as-a-ticket.md)). A ticket is reviewed and approved again.
 - The outside reviewer has no tools. It asks for files and searches by name, and the harness fetches them, never from a file that git ignores.
 - A reply stops the walk until the agent has answered it.
+- After a reply, the owner sees what it did to the plan, as headlines that code compared ([ADR 29](adr/0029-the-owner-sees-what-a-reply-changed.md)).
 - The server accepts one client, with a one-time secret in the address and a matching origin.
 - Each answer names the decision that was in view, so a late or repeated one cannot approve the next.
 
