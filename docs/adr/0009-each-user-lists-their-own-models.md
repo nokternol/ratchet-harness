@@ -39,7 +39,9 @@ Fixed code, no model asked:
 1. The first model in the list that may start the slice's grade starts it.
 2. When it can get no further ([ADR 4](0004-heal-while-running.md)), or its failure cannot be seen ([ADR 8](0008-small-models-get-faults-they-can-see.md)), the next in the list carries on from the best work so far.
 3. After the last one, the slice stops and goes to the owner.
-4. The last model in the list cuts the approved plan. The last one from another company reviews it first ([ADR 22](0022-the-command-teaches-the-agent.md)).
+4. The strongest model, last in the list, cuts the approved plan, judges gaps in the tests and says why another is stuck.
+5. A plan is reviewed first ([ADR 22](0022-the-command-teaches-the-agent.md)): by the strongest model from another company, then the next from another company, then a fresh copy of the user's own.
+6. In 4 and 5, when a model gives no answer, the next that may start `T3` is asked. One company's spent allowance never stops the work while another can do it.
 
 A plan with a grade that no model may start is refused before any model is called. One model that may start `T3` is enough to run everything.
 

@@ -147,9 +147,11 @@ Codex and Antigravity find the same skill file, but the whole path has only been
 - `via` is `claude`, `codex` or `agy` for a command you have signed in to. It is `openai` for any server that speaks that format, which also needs `url`.
 - `starts` is the hardest work it may begin. `T1` is one plain file, `T2` is several files or outside services, and `T3` could do lasting harm.
 - Keys never go in the file. `key_env` names the variable that holds one.
-- List a second company if you can, so that someone else reviews your plans.
+- List every model you have. When one gives no answer, such as when its allowance is spent, the next takes over.
+- Among models of the same strength, put those of the company that plans last. Planning already uses its allowance.
+- List a second company if you can, so that someone else reviews your plans. With only one, a fresh copy of its strongest model does.
 
-**To have another company review your plans:** sign in to its command, `codex` or `agy`, and list it with `"starts": "T3"`. You need no MCP server or bridge. The harness starts the command itself, with its tools switched off. It tells the reviewer what it may look at and fetches each file or search it asks for. So every reviewer can check the plan against your code, and none can change anything.
+**To have another company review your plans:** sign in to its command, `codex` or `agy`, and list it with `"starts": "T3"`. With several, each is asked only if the one before gives no answer. You need no MCP server or bridge. The harness starts the command itself, with its tools switched off. It tells the reviewer what it may look at and fetches each file or search it asks for. So every reviewer can check the plan against your code, and none can change anything.
 
 Keep this file on your own computer. It says what you have, so it never belongs in a project.
 

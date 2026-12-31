@@ -2,6 +2,21 @@
 
 Ratchet is in alpha until 1.0.0, so a new version may ask you to change something. Newest first. What you must do is under "On each computer" and "In each project". `ratchet init` shows both after an update.
 
+## 0.4.0
+
+- **A plan is still reviewed when a reviewer is out of usage.** The next one listed takes over: the strongest from another company first, then the next, then a fresh copy of Claude. Before, one model was asked, and the plan stopped if it could not answer.
+- **With only Claude, a fresh copy reviews the plan.** Before, nobody else did.
+- **The other work of the strongest model carries on too.** Cutting the plan, judging gaps in the tests and saying why a model is stuck go to the next model that may start `T3`.
+- **`ratchet init` shows who reviews your plans,** in the order they are asked.
+
+### On each computer
+
+- List every model you have in `~/.config/ratchet/models.json`, so that there is one to fall back on. Among models of the same strength, put Claude's last, as Claude already does the planning.
+
+### In each project
+
+- Commit the new skill files.
+
 ## 0.3.2
 
 - **It builds in a project whose tests are in several Vitest packages.** Before, each part stopped with "vitest: it did not run".

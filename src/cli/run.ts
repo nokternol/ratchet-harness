@@ -10,7 +10,12 @@ import {
 import { runPlan, type SliceOutcome, SliceStatus } from "../execution/index.ts";
 import { type GateSetup, toolRunner } from "../gates/index.ts";
 import { lookBack, needsLookBack, openRunLog } from "../look-back/index.ts";
-import { modelsFor, type UserModel, userModels } from "../models/index.ts";
+import {
+	modelsFor,
+	strongestOf,
+	type UserModel,
+	userModels,
+} from "../models/index.ts";
 import { readPlanFile } from "../planning/index.ts";
 import { closeGaps, testListIn, testWriter } from "../test-writer/index.ts";
 import type { Ending, Place } from "./command-types.ts";
@@ -109,8 +114,7 @@ export const run = async (
 	const gatesFor = await loadPack(repoRoot);
 	const models = userModels({ listPath: modelList, env, timeoutMs });
 	/** The list is cheapest first, and the strongest is the best judge of why another is stuck. */
-	const strongest = models.at(-1);
-	if (!strongest) throw new Error("no model is listed");
+	const strongest = strongestOf(models);
 
 	const nameOf = namesOf(models);
 	const startedAt = new Date().toISOString().replaceAll(":", "-");
@@ -164,7 +168,7 @@ export const run = async (
 		prepare: testWriter({ ...tools, list: tests.value, models: writers }),
 		addTests: closeGaps({
 			...tools,
-			judge: strongest.client,
+			judge: strongest,
 			mayWrite: (path) =>
 				protectedWrites([path], protects, matchesPath).length === 0,
 			models: writers,
@@ -174,7 +178,7 @@ export const run = async (
 				`${id} was also given tests, from the plan's own words: ${files.join(", ")}`,
 			),
 		modelsFor: (grade) => modelsFor(models, grade).map(({ client }) => client),
-		triageModel: strongest.client,
+		triageModel: strongest,
 		onTry: log.keep,
 		onOutcome: (id, outcome) => say(`${id} ${describeOutcome(outcome)}`),
 	});
@@ -183,7 +187,7 @@ export const run = async (
 		say("Looking back at what did not go as meant");
 		const findings = await Promise.all(
 			troubled.map(({ slice, tries }) =>
-				lookBack(slice, tries, strongest.client, (tier) => nameOf(slice, tier)),
+				lookBack(slice, tries, strongest, (tier) => nameOf(slice, tier)),
 			),
 		);
 		for (const finding of findings) say(finding);

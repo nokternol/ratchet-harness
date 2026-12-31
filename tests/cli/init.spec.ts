@@ -23,7 +23,7 @@ it("says that all is in place", async () => {
 	const { repoRoot, runs } = await aPlanningDesk();
 	putFile(repoRoot, "ratchet.config.ts", CONFIG);
 	const { exitCode, text } = await runs("init");
-	expect([exitCode, text.includes("strong reviews the plans")]).toEqual([
+	expect([exitCode, text.includes("gives no answer: strong")]).toEqual([
 		0,
 		true,
 	]);

@@ -8,7 +8,7 @@ import {
 } from "../compiler/index.ts";
 import type { CompiledSlice, ExecutionPlan } from "../core/index.ts";
 import { repoFiles, toolRunner } from "../gates/index.ts";
-import { userModels } from "../models/index.ts";
+import { strongestOf, userModels } from "../models/index.ts";
 import {
 	type Draft,
 	endDraft,
@@ -88,11 +88,10 @@ export const cutApproved = async (
 				})
 			: undefined;
 	const cutAfresh = async () => {
-		const maker = userModels({ listPath: modelList, env, timeoutMs }).at(-1);
-		if (!maker) throw new Error("no model is listed");
-		say(`Approved. ${maker.name} cuts the plan into parts`);
+		const models = userModels({ listPath: modelList, env, timeoutMs });
+		say("Approved. The strongest model that answers cuts it into parts");
 		return cutPlan({
-			model: maker.client,
+			model: strongestOf(models),
 			plan: reading.plan,
 			receipt,
 			repoFiles: await repoFiles(toolRunner(timeoutMs), repoRoot),

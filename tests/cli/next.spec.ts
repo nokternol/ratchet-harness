@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { readPlan, readWords } from "../../src/compiler/index.ts";
@@ -92,20 +92,31 @@ it("reviews a plan once", async () => {
 	expect(asked("review")).toHaveLength(1);
 });
 
-it("does not call a model of the same company an outside review", async () => {
+/** A model that is listed and never answers. */
+const gone = {
+	via: "openai",
+	name: "gone",
+	starts: "T3",
+	url: "http://127.0.0.1:1/v1",
+	model: "gone",
+} as const;
+
+it("has the next model review the plan when one gives no answer", async () => {
+	const desk = await aPlanningDesk({ review: "The limit is wrong" });
+	const [strong] = JSON.parse(readFileSync(desk.place.modelList, "utf8"));
+	writeFileSync(desk.place.modelList, JSON.stringify([strong, gone]));
+	const { text } = await desk.reviewed();
+	expect(text).toMatch(/strong reviewed the plan.*The limit is wrong/s);
+	expect(desk.said.join("\n")).toContain("gone gave no review");
+});
+
+it("says that nobody else reviewed the plan when no model may", async () => {
 	const desk = await aPlanningDesk();
-	putFile(
-		desk.repoRoot,
-		"only-claude.json",
-		JSON.stringify([{ via: "claude", name: "claude", starts: "T3" }]),
+	writeFileSync(
+		desk.place.modelList,
+		JSON.stringify([{ ...gone, starts: "T2" }]),
 	);
-	const place = {
-		...desk.place,
-		modelList: join(desk.repoRoot, "only-claude.json"),
-		env: { ...desk.place.env, CLAUDECODE: "1" },
-	};
-	const { ratchet } = await import("../../src/cli/ratchet.ts");
-	const { text } = await ratchet(["next", "time-totals"], place);
+	const { text } = await desk.reviewed();
 	expect(text).toContain("nobody else has reviewed this plan");
 });
 
@@ -142,7 +153,7 @@ it("stays open from the owner's reply to the next question, and says what goes o
 	expect([windows(), isSaved()]).toEqual([1, true]);
 	expect(steps).toEqual([
 		"Your agent has your reply.",
-		"strong, another model, is checking what your agent changed.",
+		"strong is checking what your agent changed.",
 	]);
 });
 

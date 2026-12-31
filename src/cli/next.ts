@@ -41,7 +41,7 @@ import {
 } from "./in-short.ts";
 import { ownGuidance } from "./own-guidance.ts";
 import { isAmended, isCut, planFile, planName } from "./plan-place.ts";
-import { outsideReviewer } from "./reviewer.ts";
+import { reviewersFor } from "./reviewer.ts";
 import { windowSocket } from "./window.ts";
 
 /** What the owner is asked last, about the plan as a whole. */
@@ -190,7 +190,7 @@ const progress = async (place: Place, text: string): Promise<void> => {
 	await tellWindow(windowSocket(place), ["progress", text]);
 };
 
-/** Has a model from another company look at the plan. Gives nothing when the user has none. */
+/** Has another model look at the plan, or the next one when that gives no answer. Gives nothing when the user lists none that may. */
 const review = async (
 	{ ask, plan, place, say }: Step,
 	change?: {
@@ -201,14 +201,8 @@ const review = async (
 ): Promise<{ readonly by: string; readonly findings: string } | undefined> => {
 	const { repoRoot, modelList, env, timeoutMs } = place;
 	const models = userModels({ listPath: modelList, env, timeoutMs });
-	const reviewer = outsideReviewer(models, env);
-	if (!reviewer) return undefined;
-	say(`${reviewer.name} reviews the ${change ? "changes" : "plan"}`);
-	if (change)
-		await progress(
-			place,
-			`${reviewer.name}, another model, is checking what your agent changed.`,
-		);
+	const reviewers = reviewersFor(models, env);
+	if (reviewers.length === 0) return undefined;
 	const sandbox = new SliceSandbox({
 		repoRoot,
 		writable: [],
@@ -216,22 +210,35 @@ const review = async (
 		oneWayDoors: [],
 	});
 	const runTool = toolRunner(timeoutMs);
-	const findings = await reviewPlan({
-		model: reviewer.client,
+	const reviewing = {
 		ask,
 		plan,
 		repoFiles: (await repoFiles(runTool, repoRoot)).filter(
 			(path) => !isOffLimits(path),
 		),
-		find: (words) => findLines(runTool, repoRoot, words),
-		read: (path) => {
+		find: (words: string) => findLines(runTool, repoRoot, words),
+		read: (path: string) => {
 			const file = sandbox.read(path);
 			return file.ok ? file.text : undefined;
 		},
 		...(change && { change }),
 		also: ownGuidance(repoRoot, "review"),
-	});
-	return { by: reviewer.name, findings };
+	};
+	const problems: string[] = [];
+	for (const { model, by } of reviewers) {
+		say(`${by} reviews the ${change ? "changes" : "plan"}`);
+		if (change)
+			await progress(place, `${by} is checking what your agent changed.`);
+		try {
+			const findings = await reviewPlan({ ...reviewing, model: model.client });
+			return { by, findings };
+		} catch (error) {
+			const why = error instanceof Error ? error.message : String(error);
+			say(`${model.name} gave no review: ${why}`);
+			problems.push(why);
+		}
+	}
+	throw new Error(`No model could review the plan:\n${problems.join("\n")}`);
 };
 
 const afterReview = ({ name, draft, place }: Step): Ending => {
@@ -240,7 +247,7 @@ const afterReview = ({ name, draft, place }: Step): Ending => {
 		[
 			by
 				? `${by} reviewed the plan:\n\n${findings}\n\nCheck each finding against the code before you act on it. Where it holds, mend the plan with the smallest change.`
-				: `No model from another company is listed, so nobody else has reviewed this plan. Tell the owner that. Attack it yourself, and mend what you find:\n\n${REVIEW_PROMPT}`,
+				: `No model that may start T3 is listed, so nobody else has reviewed this plan. Tell the owner that. Attack it yourself, and mend what you find:\n\n${REVIEW_PROMPT}`,
 			`Then find what only the owner can settle.\n\n${DECISION_GUIDANCE}${ownGuidance(place.repoRoot, "decide")}`,
 			DECISIONS_FORM,
 			`Then run, in the background: ratchet next ${name}\nA window opens for the owner. The command ends when they have said something. They may answer you in this chat instead. Then run: ratchet heard ${name} "<their exact words>"`,
