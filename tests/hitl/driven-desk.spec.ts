@@ -176,6 +176,34 @@ it("never takes agreement to one version of a plan for another", async () => {
 	expect(await second).toEqual({ ok: true, text: "reply: Not this" });
 });
 
+it("sends what was said, and the code, beside the decision", async () => {
+	const { window, tell } = await driving();
+	const beside = {
+		talk: [{ from: "agent", text: "I changed it", isNew: true }],
+		shows: [{ path: "src/a.ts", fromLine: 1, toLine: 2 }],
+	};
+	void tell(...asked, "1/1", "plan", "v1", JSON.stringify(beside));
+	await window.isAsked(1);
+	expect((await window.hears(2)).at(-1)).toMatchObject(beside);
+});
+
+it("never takes agreement to a question for the same one with more said", async () => {
+	const { window, tell, socketPath } = await driving();
+	const said = (text: string) =>
+		JSON.stringify({ talk: [{ from: "agent", text }] });
+	const line = createConnection(socketPath);
+	line.write(
+		`${JSON.stringify([...asked, "1/1", "plan", "v1", said("First")])}\n`,
+	);
+	await window.isAsked(1);
+	line.destroy();
+	window.says({ type: "DECIDE", action: "approve" });
+	const again = tell(...asked, "1/1", "plan", "v1", said("Second"));
+	await window.isAsked(2);
+	window.says({ type: "DECIDE", action: "reply", text: "No" });
+	expect(await again).toEqual({ ok: true, text: "reply: No" });
+});
+
 it("still passes on their words when the plan has changed since", async () => {
 	const { asks } = await answeredUnheard({
 		type: "DECIDE",

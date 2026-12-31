@@ -14,7 +14,7 @@ Code beside a decision helps little if the owner cannot see what calls it or whe
 
 - A click on a name, or the Find box, lists every line that holds it: likely declarations first, then uses. A place opens the file at that line. Back returns to what was left, as it was left.
 - The search is git's own, so it covers new files and never ignored ones. A declaration is told by the words around the name, and the page says "Looks declared here".
-- `ratchet heard <name> "<words>"` takes an answer from the chat. It withdraws the question from the window before it writes anything, so a late click cannot cross it. What the owner was typing in the window stays in view.
+- `ratchet heard <name> "<words>"` takes an answer from the chat. It withdraws the question from the window before it writes anything, so a late click cannot cross it. What the owner was typing in the window stays in view, and never moves into another decision's box unless they ask.
 - Only the Agree button agrees, whatever is said in the chat.
 
 ## What was turned down

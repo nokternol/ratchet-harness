@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { PLANS_FOLDER } from "../core/index.ts";
 import { repoFiles, toolRunner } from "../gates/index.ts";
 import {
 	DRIVER_USE,
@@ -30,7 +31,10 @@ export const windowRequest = async (
 	return {
 		...desk,
 		repoRoot: place.repoRoot,
-		files: await repoFiles(runTool, place.repoRoot),
+		/** The harness's own notes are nothing to browse. */
+		files: (await repoFiles(runTool, place.repoRoot)).filter(
+			(path) => !path.startsWith(`${PLANS_FOLDER}/`),
+		),
 		runTool,
 		socketPath: windowSocket(place),
 	};

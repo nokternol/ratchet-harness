@@ -22,10 +22,8 @@ export interface Hands {
 	presses(key: string, how?: Modifiers): boolean;
 	/** Clicks the button with this text. */
 	clicks(name: string): void;
-	/** Whether there is a text area. */
-	isAsking(): boolean;
-	/** How many text areas there are. */
-	boxes(): number;
+	/** Whether the cursor is in the reply box. */
+	isReplying(): boolean;
 	/** What the text area holds, or nothing when there is none. */
 	typed(): string;
 }
@@ -37,6 +35,8 @@ export interface Page extends Hands {
 	loses(): void;
 	/** Moves the clock on. */
 	waits(ms: number): void;
+	/** Whether the reading part is long enough to show the end of the question. */
+	showsQuestionEnd(isShown: boolean): void;
 	/** All that the page shows. */
 	text(): string;
 	/** What the harness was told. */
@@ -49,6 +49,8 @@ export const handsOn = ({ body }: ReturnType<typeof aWindowBody>): Hands => ({
 		const area = body.querySelector("textarea");
 		if (!area) throw new Error("There is no text area");
 		area.value = text;
+		const { defaultView } = body.ownerDocument;
+		if (defaultView) area.dispatchEvent(new defaultView.Event("input"));
 	},
 	presses: (key, how = {}) => {
 		const { activeElement, defaultView } = body.ownerDocument;
@@ -69,8 +71,7 @@ export const handsOn = ({ body }: ReturnType<typeof aWindowBody>): Hands => ({
 		if (!button) throw new Error(`There is no button named ${name}`);
 		button.click();
 	},
-	isAsking: () => body.querySelector("textarea") !== null,
-	boxes: () => body.querySelectorAll("textarea").length,
+	isReplying: () => body.ownerDocument.activeElement?.tagName === "TEXTAREA",
 	typed: () => body.querySelector("textarea")?.value ?? "",
 });
 
@@ -117,6 +118,14 @@ export const aPage = (): Page => {
 		},
 		waits: (ms) => {
 			time += ms;
+		},
+		showsQuestionEnd: (isShown) => {
+			const reading = body.querySelector(".reading");
+			if (!reading) throw new Error("There is no reading part");
+			/** Every other element ends at 0 here, as nothing is laid out. */
+			const bottom = isShown ? 0 : -100;
+			const sized = reading.getBoundingClientRect();
+			reading.getBoundingClientRect = () => ({ ...sized, bottom }) as DOMRect;
 		},
 		text: () => body.textContent ?? "",
 		isShut: () => shut,

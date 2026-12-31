@@ -67,6 +67,21 @@ export const openDesk = async (request: DeskRequest): Promise<OpenDesk> => {
 			send(window, { type: "SHOW_NAME", ...placesOf(name, looking) });
 	};
 
+	/** A file that the owner chose, or why it cannot be shown. */
+	const asked = ({
+		path,
+		line,
+		toLine = line,
+	}: Extract<UiEvent, { type: "REQUEST_FILE" }>): HarnessCommand => {
+		const file = sandbox.read(path);
+		const opened = { type: "OPEN_FILE", path, asked: true } as const;
+		if (!file.ok) return { ...opened, content: "", problem: file.reason };
+		if (line === undefined || toLine === undefined)
+			return { ...opened, content: file.text };
+		const highlight = { fromLine: line, toLine };
+		return { ...opened, content: file.text, highlight };
+	};
+
 	const hear = (window: WebSocket, event: UiEvent): void => {
 		if (event.type === "FIND_NAME") {
 			const { name } = event;
@@ -83,17 +98,11 @@ export const openDesk = async (request: DeskRequest): Promise<OpenDesk> => {
 			if (answer && event.id === waiting?.id) settle(answer);
 			return;
 		}
-		const file = sandbox.read(event.path);
-		if (!file.ok) return;
-		if (event.type === "REQUEST_FILE")
-			send(window, {
-				...{ type: "OPEN_FILE", path: event.path, content: file.text },
-				...(event.line && {
-					highlight: { fromLine: event.line, toLine: event.line },
-				}),
-				asked: true,
-			});
-		else
+		if (event.type === "REQUEST_FILE") {
+			send(window, asked(event));
+			return;
+		}
+		if (sandbox.read(event.path).ok)
 			void openInEditor(join(repoRoot, event.path), event.line).catch(() => {});
 	};
 

@@ -1,6 +1,7 @@
 import type { RunTool } from "../gates/index.ts";
 import type { Act } from "./driver-line.ts";
 import type { Decision, OpenDesk, Shown, ShownDecision } from "./hitl-types.ts";
+import { BesideSchema } from "./protocol.ts";
 import { readPlace, readProjectFile } from "./read-place.ts";
 
 /** The tab that holds the driver's words. */
@@ -77,7 +78,7 @@ export const drive = ({ repoRoot, runTool, desk }: Driven): Act => {
 		return desk.decide(shown);
 	};
 	const decide: Verb["act"] = async (words, connected) => {
-		const [title, text, of = "1/1", plan = ""] = words;
+		const [title, text, of = "1/1", plan = "", , extra = "{}"] = words;
 		const place = /^(\d+)\/(\d+)$/.exec(of);
 		if (!title || !text || !place) throw new Error(DRIVER_USE);
 		const about = JSON.stringify([plan, title]);
@@ -87,9 +88,10 @@ export const drive = ({ repoRoot, runTool, desk }: Driven): Act => {
 		const holds =
 			kept && (kept.asked === asked || kept.given?.action === "reply");
 		const [index, total] = [Number(place[1]), Number(place[2])];
+		const beside = BesideSchema.parse(JSON.parse(extra));
 		const one = holds
 			? kept
-			: { asked, answer: ask(plan, { title, text, index, total }) };
+			: { asked, answer: ask(plan, { title, text, index, total, ...beside }) };
 		if (holds || desk.waitingFor() === title) unheard.set(about, one);
 		const given = await one.answer;
 		one.given = given;
@@ -113,8 +115,8 @@ export const drive = ({ repoRoot, runTool, desk }: Driven): Act => {
 	};
 
 	const verbs: Readonly<Record<string, Verb>> = {
-		/** The last two say which plan it is for, and which version of that plan. */
-		decide: { least: 2, most: 5, act: decide },
+		/** The last three say which plan it is for, which version of that plan, and what stands beside it, as JSON. */
+		decide: { least: 2, most: 6, act: decide },
 		shut: { least: 0, most: 0, act: () => desk.shut().then(() => "shut") },
 		withdraw: {
 			...{ least: 2, most: 2 },

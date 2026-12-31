@@ -1,10 +1,11 @@
-import { askBox } from "./ask-box.ts";
-import { fileTree } from "./file-tree.ts";
+import { decisionPane } from "./decision-pane.ts";
+import { type FileTree, fileTree } from "./file-tree.ts";
 import { fileView } from "./file-view.ts";
 import { nameFinder } from "./name-finder.ts";
 import type { FileView, PageSetup } from "./page-types.ts";
+import { paneSizes } from "./pane-sizes.ts";
 import { quietGate } from "./quiet-gate.ts";
-import { showDecision } from "./show-decision.ts";
+import type { CodeLink } from "./words.ts";
 
 const LOST_MESSAGE =
 	"The harness has stopped. Nothing was approved. You can close this window.";
@@ -14,191 +15,184 @@ const noModifier = (event: KeyboardEvent): boolean =>
 
 /** The key goes into a box, so it is no command. */
 const isTyping = ({ target }: KeyboardEvent): boolean =>
-	(target as Element | null)?.tagName === "INPUT";
+	["INPUT", "TEXTAREA"].includes((target as Element | null)?.tagName ?? "");
 
 const isModifierKey = (key: string): boolean =>
 	key === "Shift" || key === "Control" || key === "Alt" || key === "Meta";
 
+const A_PLACE = /^(.+?)(?::(\d+)(?:-(\d+))?)?$/;
+const A_NAME = /^([\p{L}_$][\p{L}\p{N}_$]*)(?:\(\))?$/u;
+
 export const startPage = ({ root, link, now, close }: PageSetup): void => {
 	const doc = root.ownerDocument;
+	const makeButton = (label: string, act: () => void): HTMLButtonElement => {
+		const button = doc.createElement("button");
+		button.type = "button";
+		button.textContent = label;
+		button.addEventListener("click", act);
+		return button;
+	};
+
 	const sidePane = doc.createElement("nav");
+	sidePane.setAttribute("aria-label", "Files");
 	const findPane = doc.createElement("div");
 	findPane.className = "finder";
 	const treePane = doc.createElement("div");
+	treePane.className = "tree";
 	sidePane.append(findPane, treePane);
+
 	const filesPane = doc.createElement("section");
 	filesPane.className = "files";
+	filesPane.setAttribute("aria-label", "Code");
 	const viewPane = doc.createElement("div");
-	const decisionPane = doc.createElement("section");
-	decisionPane.className = "decision";
-	const openEditorButton = doc.createElement("button");
-	openEditorButton.type = "button";
-	openEditorButton.textContent = "Open editor";
-	openEditorButton.setAttribute("aria-keyshortcuts", "o");
-	const backButton = doc.createElement("button");
-	backButton.type = "button";
-	backButton.textContent = "Back";
-	backButton.hidden = true;
-	const buttons = doc.createElement("p");
-	buttons.append(backButton, openEditorButton);
-	filesPane.append(buttons, viewPane);
-	root.append(sidePane, filesPane, decisionPane);
 
-	const names = nameFinder(findPane, {
-		find: (name) => link.send({ type: "FIND_NAME", name }),
-		open: (path, line) => link.send({ type: "REQUEST_FILE", path, line }),
-	});
+	/** In a small window the file list takes the place of the code, until a file is chosen. */
+	const filesButton = makeButton("Files", () =>
+		showFiles(!root.classList.contains("browsing")),
+	);
+	filesButton.className = "browse";
+	const showFiles = (isShown: boolean): void => {
+		root.classList.toggle("browsing", isShown);
+		filesButton.setAttribute("aria-expanded", String(isShown));
+	};
+	showFiles(false);
 
 	let viewer: FileView | undefined;
+	const backButton = makeButton("Back", () => viewer?.back());
+	backButton.hidden = true;
+	const putBackButton = makeButton("Put sizes back", () => {});
+	putBackButton.hidden = true;
+	const openInEditor = (): void => {
+		const place = viewer?.inView();
+		if (place) link.send({ type: "OPEN_IN_EDITOR", ...place });
+	};
+	const openEditorButton = makeButton("Open editor", openInEditor);
+	openEditorButton.className = "to-editor";
+	openEditorButton.setAttribute("aria-keyshortcuts", "o");
+	const tools = doc.createElement("div");
+	tools.className = "tools";
+	tools.append(filesButton, putBackButton, backButton, openEditorButton);
+	filesPane.append(tools, viewPane);
+
+	const openFile = (path: string, line?: number, toLine?: number): void => {
+		showFiles(false);
+		link.send({
+			...{ type: "REQUEST_FILE", path },
+			...(line !== undefined && { line }),
+			...(toLine !== undefined && toLine !== line && { toLine }),
+		});
+	};
+	const names = nameFinder(findPane, {
+		find: (name) => link.send({ type: "FIND_NAME", name }),
+		open: openFile,
+	});
+	const findName = (name: string): void => {
+		showFiles(true);
+		names.look(name);
+	};
+
+	let paths: ReadonlySet<string> = new Set();
+	const toCode: CodeLink = (code) => {
+		const [, path = "", from, to] = A_PLACE.exec(code) ?? [];
+		if (paths.has(path))
+			return () =>
+				openFile(
+					path,
+					from ? Number(from) : undefined,
+					to ? Number(to) : undefined,
+				);
+		const name = A_NAME.exec(code)?.[1];
+		return name === undefined ? undefined : () => findName(name);
+	};
+
+	const decision = decisionPane(doc, {
+		links: {
+			toCode,
+			toPlace: ({ path, fromLine, toLine }) => openFile(path, fromLine, toLine),
+		},
+		now,
+		agree: (id) => link.send({ type: "DECIDE", id, action: "approve" }),
+		reply: (id, text) =>
+			link.send({ type: "DECIDE", id, action: "reply", text }),
+	});
+
+	const putSizesBack = paneSizes({
+		root,
+		side: sidePane,
+		files: filesPane,
+		decision: decision.pane,
+		putBackButton,
+	});
+
+	let tree: FileTree | undefined;
 	const ensureViewer = (): FileView => {
 		viewer ??= fileView(viewPane, {
-			onName: names.look,
+			onName: findName,
 			onWay: (canGoBack) => {
 				backButton.hidden = !canGoBack;
 			},
+			onView: (path) => tree?.mark(path),
 		});
 		return viewer;
 	};
 
-	/** Kept apart, so that the key that presses the button does not stop its click. */
+	/** Kept apart from the clicks, so that the key that presses a button does not stop its click. */
 	let keys: ReturnType<typeof quietGate> | undefined;
-	let clicks: ReturnType<typeof quietGate> | undefined;
-	/** The decision that is shown and has no answer yet. */
-	let waiting: number | undefined;
-	/** Takes the question box away, while it is open. */
-	let endAsking: (() => string) | undefined;
-
-	const resetGates = (): void => {
-		keys = quietGate(now());
-		clicks = quietGate(now());
-	};
-
-	/** Says that the answer has gone, where the buttons were. */
-	const answered = (words: string): void => {
-		waiting = undefined;
-		for (const button of decisionPane.querySelectorAll("button"))
-			button.remove();
-		const note = doc.createElement("p");
-		note.setAttribute("role", "status");
-		note.textContent = words;
-		decisionPane.append(note);
-	};
-
-	/** Their agent has the answer from elsewhere. What they were typing here is kept in view. */
-	const withdraw = (why: string): void => {
-		if (waiting === undefined) return;
-		const unsent = endAsking?.().trim();
-		endAsking = undefined;
-		answered(unsent ? `${why} You had not sent: ${unsent}` : why);
-	};
-
-	const agree = (): void => {
-		if (waiting === undefined || endAsking) return;
-		link.send({ type: "DECIDE", id: waiting, action: "approve" });
-		answered("Agreed.");
-	};
-
-	const openInEditor = (): void => {
-		if (endAsking) return;
-		const place = viewer?.inView();
-		if (!place) return;
-		link.send(
-			place.line === undefined
-				? { type: "OPEN_IN_EDITOR", path: place.path }
-				: { type: "OPEN_IN_EDITOR", path: place.path, line: place.line },
-		);
-	};
-
-	const openAsk = (): void => {
-		if (waiting === undefined || endAsking) return;
-		const id = waiting;
-		endAsking = askBox(decisionPane, {
-			send: (text) => {
-				endAsking = undefined;
-				link.send({ type: "DECIDE", id, action: "reply", text });
-				answered(
-					"Sent to your agent. If nothing happens here, tell it to carry on.",
-				);
-			},
-			cancel: () => {
-				endAsking = undefined;
-				resetGates();
-			},
-		});
-	};
-
-	const onClick =
-		(action: () => void): (() => void) =>
-		() => {
-			if (clicks?.({ at: now(), held: false })) action();
-		};
-
-	openEditorButton.addEventListener("click", openInEditor);
-	backButton.addEventListener("click", () => viewer?.back());
 
 	link.onCommand((command) => {
-		if (command.type === "SHUTDOWN") {
-			close();
-			return;
+		switch (command.type) {
+			case "SHUTDOWN":
+				close();
+				return;
+			case "SET_TREE":
+				paths = new Set(command.files);
+				tree = fileTree(treePane, command, (path) => openFile(path));
+				return;
+			case "OPEN_FILE":
+				ensureViewer().showFile(command);
+				return;
+			case "SHOW_DIFF":
+				ensureViewer().showChange(command);
+				return;
+			case "CLOSE_TAB":
+				viewer?.closeTab(command.path);
+				return;
+			case "SHOW_NAME":
+				names.show(command);
+				return;
+			case "WITHDRAW":
+				decision.withdraw(command.text);
+				return;
+			case "SET_DECISION":
+				putSizesBack();
+				showFiles(false);
+				decision.show(command);
+				/** The decision takes some of the room that the file had. */
+				viewer?.reveal();
+				keys = quietGate(now());
 		}
-		if (command.type === "SET_TREE") {
-			fileTree(treePane, command, (path) =>
-				link.send({ type: "REQUEST_FILE", path }),
-			);
-			return;
-		}
-		if (command.type === "OPEN_FILE") {
-			ensureViewer().showFile(command);
-			return;
-		}
-		if (command.type === "SHOW_DIFF") {
-			ensureViewer().showChange(command);
-			return;
-		}
-		if (command.type === "CLOSE_TAB") {
-			viewer?.closeTab(command.path);
-			return;
-		}
-		if (command.type === "SHOW_NAME") {
-			names.show(command);
-			return;
-		}
-		if (command.type === "WITHDRAW") {
-			withdraw(command.text);
-			return;
-		}
-		showDecision(decisionPane, command);
-		/** The decision takes some of the room that the file had. */
-		viewer?.reveal();
-		resetGates();
-		waiting = command.id;
-		endAsking = undefined;
-		const [agreeButton, replyButton] = decisionPane.querySelectorAll("button");
-		agreeButton?.addEventListener("click", onClick(agree));
-		replyButton?.addEventListener("click", onClick(openAsk));
 	});
 
 	link.onLost(() => {
-		if (waiting === undefined) return;
-		waiting = undefined;
-		const unsent = endAsking?.().trim();
-		endAsking = undefined;
-		root.textContent = unsent
-			? `${LOST_MESSAGE} Your reply was not sent: ${unsent}`
+		const lost = decision.lose();
+		if (!lost) return;
+		const message = doc.createElement("p");
+		message.className = "lost";
+		message.setAttribute("role", "alert");
+		message.textContent = lost.unsent
+			? `${LOST_MESSAGE} Your reply was not sent: ${lost.unsent}`
 			: LOST_MESSAGE;
+		root.replaceChildren(message);
 	});
 
 	doc.addEventListener("keydown", (event) => {
-		if (endAsking || event.defaultPrevented || isModifierKey(event.key)) return;
+		if (event.defaultPrevented || isModifierKey(event.key)) return;
 		// Every key counts towards the wait, whatever it does.
 		const deliberate = keys?.({ at: now(), held: event.repeat });
 		if (!deliberate || !noModifier(event) || isTyping(event)) return;
 		const key = event.key.toLowerCase();
-		// No key agrees: a reply typed before its box is open would do so by its first "a".
+		// No key agrees: a reply typed before the cursor is in its box would do so by its first "a".
 		if (key === "o") openInEditor();
-		else if (key === "r") {
-			event.preventDefault();
-			openAsk();
-		}
+		else if (key === "r" && decision.startReply()) event.preventDefault();
 	});
 };

@@ -20,12 +20,12 @@ const asking = () => {
 
 it.each([
 	["the key r", (page: Page) => page.presses("r")],
-	["the button", (page: Page) => page.clicks("Reply")],
-])("asks a question opened with %s", (_, open) => {
+	["no key at all", () => {}],
+])("takes a reply started with %s", (_, start) => {
 	const page = ready();
-	open(page);
+	start(page);
 	page.types("Why now?");
-	page.presses("Enter");
+	page.clicks("Send reply");
 	expect(page.sent).toEqual([
 		{ type: "DECIDE", id: 7, action: "reply", text: "Why now?" },
 	]);
@@ -52,7 +52,7 @@ it.each(["a", "r"])("lets %s be typed in a question", (key) => {
 	expect(page.presses(key)).toBe(true);
 });
 
-it("is still waiting after a cancel", () => {
+it("is still waiting after they leave the box", () => {
 	const page = asking();
 	page.presses("Escape");
 	page.waits(1000);
@@ -60,27 +60,64 @@ it("is still waiting after a cancel", () => {
 	expect(page.sent).toEqual([approval]);
 });
 
-it("waits a second after a cancel", () => {
+it("takes no agreement while a reply is typed and not sent", () => {
 	const page = asking();
-	page.waits(5000);
+	page.types("Why now?");
 	page.presses("Escape");
-	page.waits(999);
-	page.clicks("Agree");
-	expect(page.sent).toEqual([]);
-});
-
-it("opens one box only", () => {
-	const page = asking();
-	page.waits(1000);
-	page.clicks("Reply");
-	expect(page.boxes()).toBe(1);
-});
-
-it("takes no answer from the buttons while asking", () => {
-	const page = asking();
 	page.waits(1000);
 	page.clicks("Agree");
 	expect(page.sent).toEqual([]);
+	expect(page.text()).toContain("Send or clear your reply");
+});
+
+it("takes no agreement until the end of the question was in view", () => {
+	const page = aPage();
+	page.showsQuestionEnd(false);
+	page.hears(aDecision());
+	page.waits(1000);
+	page.clicks("Agree");
+	expect(page.sent).toEqual([]);
+	expect(page.text()).toContain("Read to the end of the question");
+	page.showsQuestionEnd(true);
+	page.clicks("Agree");
+	expect(page.sent).toEqual([approval]);
+});
+
+it("can agree again once the reply is cleared", () => {
+	const page = asking();
+	page.types("Why now?");
+	page.types("");
+	page.waits(1000);
+	page.clicks("Agree");
+	expect(page.sent).toEqual([approval]);
+});
+
+/** A page where they typed about one decision, and another took its place. */
+const interrupted = () => {
+	const page = asking();
+	page.types("Why now?");
+	page.hears(aDecision({ id: 8, title: "Which queue" }));
+	page.waits(1000);
+	return page;
+};
+
+it("never puts unsent words in the box of another decision", () => {
+	const page = interrupted();
+	expect([page.typed(), page.isReplying()]).toEqual(["", false]);
+	expect(page.text()).toContain("about “Where sessions live”: Why now?");
+	page.presses("r");
+	page.presses("Enter");
+	expect(page.sent).toEqual([]);
+});
+
+it("uses unsent words for the new decision when they ask for that", () => {
+	const page = interrupted();
+	page.clicks("Use these words here");
+	page.presses("Enter");
+	expect(page.sent).toEqual([
+		{ type: "DECIDE", id: 8, action: "reply", text: "Why now?" },
+	]);
+	expect(page.text()).not.toContain("Not sent, about");
 });
 
 it("offers nothing more once a reply has gone", () => {

@@ -45,8 +45,8 @@ it("asks for an answer to what they said before it opens the window again", asyn
 	expect((await desk.next()).text).toContain("Why 100?");
 	expect(desk.windows()).toBe(0);
 	await desk.next("Because it is quick");
-	expect(desk.saw.join()).toContain("You: Why 100?");
-	expect(desk.saw.join()).toContain("Agent: Because it is quick");
+	expect(desk.saw.join()).toContain("owner: Why 100?");
+	expect(desk.saw.join()).toContain("agent, new: Because it is quick");
 });
 
 it("keeps both when they speak twice", async () => {

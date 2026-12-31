@@ -374,7 +374,8 @@ const discuss = async (
 		];
 		return putToOwner(socketPath, decision, {
 			talk,
-			unseen: talk.slice(seen).filter(({ title }) => !titles.includes(title)),
+			seen,
+			toAsk: titles,
 			place: `${index}/${decisions.length + 1}`,
 			plan: name,
 			version,

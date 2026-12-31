@@ -1,176 +1,771 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: the rules are grouped by the part of the window they are for */
 :root {
-	color-scheme: light;
+	color-scheme: light dark;
+	--paper: light-dark(oklch(99.5% 0.002 265), oklch(19.5% 0.012 265));
+	--ground: light-dark(oklch(96.8% 0.005 265), oklch(23% 0.014 265));
+	--raised: light-dark(oklch(93.5% 0.008 265), oklch(29% 0.018 265));
+	--line: light-dark(oklch(87% 0.01 265), oklch(34% 0.018 265));
+	/* The edge of a control, which must stand out by 3 to 1. */
+	--edge: light-dark(oklch(60% 0.02 265), oklch(58% 0.025 265));
+	--ink: light-dark(oklch(24% 0.02 265), oklch(93% 0.008 265));
+	--soft: light-dark(oklch(46% 0.022 265), oklch(75% 0.018 265));
+	--accent: light-dark(oklch(47% 0.16 258), oklch(76% 0.12 252));
+	--accent-strong: light-dark(oklch(40% 0.16 258), oklch(83% 0.09 252));
+	--on-accent: light-dark(oklch(99% 0.005 258), oklch(20% 0.04 258));
+	--tint: light-dark(oklch(94.5% 0.025 258), oklch(29% 0.045 258));
+	--mark: light-dark(oklch(95.5% 0.065 98), oklch(32% 0.05 92));
+	--code-keyword: light-dark(oklch(44% 0.17 305), oklch(80% 0.11 305));
+	--code-string: light-dark(oklch(42% 0.1 150), oklch(82% 0.11 150));
+	--code-comment: light-dark(oklch(47% 0.02 265), oklch(74% 0.025 265));
+	--code-number: light-dark(oklch(45% 0.13 45), oklch(82% 0.1 60));
+	--code-type: light-dark(oklch(43% 0.09 210), oklch(82% 0.08 205));
+	--code-name: light-dark(oklch(44% 0.15 258), oklch(80% 0.1 252));
+	--mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+	background: var(--paper);
+	color: var(--ink);
 	font:
-		16px / 1.5 system-ui,
+		0.9375rem / 1.55 system-ui,
 		sans-serif;
+	accent-color: var(--accent);
+	caret-color: var(--accent);
+	scrollbar-color: var(--edge) transparent;
+	scrollbar-width: thin;
+}
+
+::selection {
+	background: light-dark(oklch(85% 0.07 258), oklch(42% 0.09 258));
+}
+
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
 }
 
 body {
 	margin: 0;
 }
 
+/* The sizes in --side and --decision-* are set while the owner has moved a bar. */
 main {
 	display: grid;
-	grid-template: "tree files" minmax(0, 1fr) "decision decision" auto / 19rem minmax(
-			0,
-			1fr
-		);
+	grid-template-areas:
+		"tree beside files"
+		"below below below"
+		"decision decision decision";
+	grid-template-rows: minmax(0, 1fr) auto auto;
+	grid-template-columns: var(--side, 15rem) auto minmax(0, 1fr);
 	height: 100vh;
 	overflow-wrap: anywhere;
 }
 
-nav,
-.files,
-.decision {
-	min-height: 0;
-	overflow: auto;
-	padding: 0.75rem 1rem;
-}
+/* Controls */
 
-nav {
-	grid-area: tree;
-	border-right: 1px solid #ccc;
-	font-size: 0.9rem;
-}
-
-nav ul {
-	margin: 0;
-	padding-left: 0.75rem;
-	list-style: none;
-}
-
-[role="tab"][aria-selected="true"] {
-	font-weight: 600;
-	border-bottom-width: 3px;
-}
-
-.marked {
-	background: #fff3b0;
-}
-
-.decision {
-	grid-area: decision;
-	max-height: 60vh;
-	border-top: 2px solid;
-}
-
-h1 {
-	margin: 0.25rem 0 0.75rem;
-	font-size: 1.4rem;
-}
-
-p {
-	margin: 0;
-}
-
-.words {
-	max-width: 65ch;
-	margin: 0 0 1rem;
-	white-space: pre-wrap;
+button,
+input,
+textarea {
+	box-sizing: border-box;
+	color: inherit;
+	font: inherit;
 }
 
 button {
-	margin-right: 0.5rem;
-	padding: 0.4rem 0.9rem;
-	font: inherit;
+	min-height: 2.125rem;
+	padding: 0.25rem 0.8rem;
+	border: 1px solid var(--edge);
+	border-radius: 6px;
+	background: var(--paper);
+	font-weight: 550;
+	cursor: pointer;
+	transition: background-color 120ms ease-out;
+}
+
+button:hover {
+	background: var(--raised);
+}
+
+button:active {
+	background: var(--line);
+}
+
+button[aria-keyshortcuts]::after {
+	margin-left: 0.45rem;
+	color: var(--soft);
+	content: attr(aria-keyshortcuts);
+	font: 0.8em var(--mono);
+}
+
+input,
+textarea {
+	display: block;
+	width: 100%;
+	padding: 0.4rem 0.6rem;
+	border: 1px solid var(--edge);
+	border-radius: 6px;
+	background: var(--paper);
+}
+
+::placeholder {
+	color: var(--soft);
+	opacity: 1;
+}
+
+:is(input, textarea):focus-visible {
+	border-color: var(--accent);
+	outline-offset: 0;
+}
+
+label {
+	display: block;
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+
+:is(label, .answers) :is(input, textarea) {
+	margin-top: 0.3rem;
+	font-size: 0.9375rem;
+	font-weight: 400;
+}
+
+.hint {
+	margin: 0;
+	color: var(--soft);
+	font-size: 0.8125rem;
+}
+
+.unseen {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+h2 {
+	margin: 0;
+	font-size: 0.875rem;
+	font-weight: 650;
+}
+
+/* The bars between the panes */
+
+.bar {
+	display: grid;
+	z-index: 1;
+	place-items: center;
+	background: var(--ground);
+	touch-action: none;
+	user-select: none;
+	transition: background-color 120ms ease-out;
+}
+
+.bar::after {
+	border-radius: 2px;
+	background: var(--edge);
+	content: "";
+}
+
+.bar:is(:hover, :active, :focus-visible) {
+	background: var(--accent);
+}
+
+.bar:is(:hover, :active, :focus-visible)::after {
+	background: var(--on-accent);
+}
+
+.beside-files {
+	grid-area: beside;
+	width: 9px;
+	border-right: 1px solid var(--line);
+	cursor: col-resize;
+}
+
+.beside-files::after {
+	width: 3px;
+	height: 2.25rem;
+}
+
+.beside-decision {
+	grid-area: below;
+	height: 11px;
+	border-block: 1px solid var(--line);
+	cursor: row-resize;
+}
+
+.beside-decision::after {
+	width: 2.25rem;
+	height: 3px;
+}
+
+/* The files */
+
+nav {
+	grid-area: tree;
+	min-height: 0;
+	padding: 0.75rem;
+	overflow: auto;
+	background: var(--ground);
+	font-size: 0.875rem;
 }
 
 .finder {
 	margin-bottom: 1rem;
-	padding-bottom: 0.75rem;
-	border-bottom: 1px solid #ccc;
+	padding-bottom: 1rem;
+	border-bottom: 1px solid var(--line);
 }
 
-.finder input {
+.finder .hint {
+	margin-top: 0.4rem;
+}
+
+.finder h2 {
+	margin: 1rem 0 0.25rem;
+}
+
+nav ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tree h2 {
+	padding: 0.2rem 0.4rem;
+}
+
+.tree ul ul {
+	margin-left: 0.8rem;
+	padding-left: 0.35rem;
+	border-left: 1px solid var(--line);
+}
+
+nav li button,
+summary {
 	box-sizing: border-box;
-	width: 100%;
-	padding: 0.3rem 0.5rem;
-	font: inherit;
-}
-
-.hint {
-	color: #555;
-	font-size: 0.85rem;
-}
-
-h2 {
-	margin: 0.75rem 0 0.25rem;
-	font-size: 0.9rem;
-}
-
-.finder ul {
-	padding: 0;
-}
-
-.finder code {
-	display: block;
-	color: #555;
-	font-size: 0.8rem;
-}
-
-nav button {
-	padding: 0;
+	min-height: 1.75rem;
+	padding: 0.2rem 0.4rem;
 	border: 0;
+	border-radius: 5px;
 	background: none;
-	color: inherit;
+	font-weight: 400;
 	text-align: left;
 	cursor: pointer;
 }
 
-.finder li button {
+nav li button {
 	width: 100%;
-	margin-bottom: 0.5rem;
 }
 
-button[aria-keyshortcuts]::after {
-	content: " (" attr(aria-keyshortcuts) ")";
+/* In line with the folder names, which stand after an arrow. */
+.tree li > button {
+	padding-left: 1.3rem;
 }
 
-label,
-textarea {
+nav :is(li button, summary):hover {
+	background: var(--raised);
+}
+
+nav button[aria-current] {
+	background: var(--tint);
+	color: var(--accent-strong);
+	font-weight: 600;
+}
+
+summary::marker {
+	color: var(--soft);
+}
+
+.finder li code {
 	display: block;
-	box-sizing: border-box;
-	width: 100%;
-	font: inherit;
+	color: var(--soft);
+	font-size: 0.75rem;
 }
 
-textarea {
-	margin: 0.25rem 0 0.75rem;
-}
+/* The code */
 
 .files {
 	display: grid;
 	grid-area: files;
 	grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
-	gap: 0.5rem;
-	font-size: 0.9rem;
+	min-height: 0;
+	background: var(--paper);
 }
 
-/* The tabs and the button stay in view while the file below them scrolls. */
-.files > div {
+/* The tabs and the tools stay in view while the file below them scrolls. */
+.files > div:not(.tools) {
 	display: contents;
 }
 
-.files > p {
+.tools {
+	display: flex;
 	grid-area: 1 / 2;
-	align-self: start;
+	gap: 0.4rem;
+	align-items: center;
+	padding: 0.35rem 0.6rem;
+	border-bottom: 1px solid var(--line);
+	background: var(--ground);
+	font-size: 0.8125rem;
 }
 
-.files > div > div {
-	grid-area: 2 / 1 / auto / span 2;
-	overflow: auto;
+.tools button {
+	min-height: 1.875rem;
+	padding-block: 0.15rem;
+	white-space: nowrap;
 }
 
-.files [role="tablist"] {
-	grid-area: 1 / 1;
-}
-
-/* The answers cannot be used while a reply is typed. */
-.decision:has(textarea) > button {
+.browse {
 	display: none;
 }
 
 /* There is nothing to open until a tab is there. */
-.files:not(:has([role="tab"])) > p {
+.files:not(:has([role="tab"])) .to-editor {
 	display: none;
+}
+
+[role="tablist"] {
+	display: flex;
+	grid-area: 1 / 1;
+	padding: 0.35rem 0 0 0.35rem;
+	overflow: auto hidden;
+	border-bottom: 1px solid var(--line);
+	background: var(--ground);
+	font-size: 0.8125rem;
+}
+
+[role="tab"] {
+	display: flex;
+	flex: none;
+	align-items: center;
+	max-width: 22rem;
+	margin-bottom: -1px;
+	border-color: transparent;
+	border-radius: 6px 6px 0 0;
+	background: none;
+	color: var(--soft);
+	white-space: pre;
+}
+
+[role="tab"]:focus-visible {
+	outline-offset: -3px;
+}
+
+[role="tab"][aria-selected="true"] {
+	border-color: var(--line);
+	border-bottom-color: var(--paper);
+	background: var(--paper);
+	color: var(--ink);
+}
+
+.folders {
+	overflow: hidden;
+	color: var(--soft);
+	font-weight: 400;
+	text-overflow: ellipsis;
+}
+
+.code {
+	grid-area: 2 / 1 / auto / span 2;
+	overflow: auto;
+}
+
+.code:focus-visible {
+	outline-offset: -2px;
+}
+
+.code > .hint {
+	padding: 1.25rem;
+	font-size: 0.9375rem;
+}
+
+.code .cm-editor {
+	min-height: 100%;
+	background: var(--paper);
+	color: var(--ink);
+	font-size: 0.8125rem;
+}
+
+.code .cm-editor .cm-scroller {
+	font-family: var(--mono);
+	line-height: 1.65;
+}
+
+.code .cm-editor .cm-gutters {
+	border-right: 1px solid var(--line);
+	background: var(--paper);
+	color: var(--soft);
+}
+
+.code .cm-content ::selection,
+.code .cm-line::selection {
+	background: light-dark(oklch(85% 0.07 258), oklch(42% 0.09 258));
+}
+
+.code .cm-line.marked {
+	background: var(--mark);
+}
+
+.code .cm-collapsedLines {
+	background: var(--ground);
+	color: var(--soft);
+}
+
+/* The decision */
+
+.decision {
+	display: flex;
+	position: relative;
+	flex-direction: column;
+	grid-area: decision;
+	box-sizing: border-box;
+	/* A short window gives the decision more of its height. */
+	max-height: var(--decision-height, max(60vh, min(15rem, 100vh)));
+	height: var(--decision-height, auto);
+	min-height: 0;
+	background: var(--paper);
+}
+
+/* Only this part scrolls, so the answers are always in view. */
+.reading {
+	flex: 0 1 auto;
+	box-sizing: border-box;
+	/* The same height is in pane-sizes.ts. */
+	min-height: 88px;
+	padding: 1rem 1.25rem;
+	overflow: auto;
+}
+
+.reading:focus-visible {
+	outline-offset: -2px;
+}
+
+h1 {
+	margin: 0;
+	font-size: 1.3125rem;
+	font-weight: 680;
+	line-height: 1.25;
+	letter-spacing: -0.01em;
+	text-wrap: balance;
+}
+
+.progress {
+	margin: 0.25rem 0 0.9rem;
+	color: var(--soft);
+	font-size: 0.8125rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.reading :is(.words, .talk) :is(p, ul, ol) {
+	margin: 0 0 0.7rem;
+}
+
+.reading :is(.words, .talk) > p,
+.talk li > p {
+	white-space: pre-line;
+}
+
+.words {
+	font-size: 1rem;
+}
+
+.words > :last-child,
+.talk li > :last-child {
+	margin-bottom: 0;
+}
+
+.reading h2 {
+	margin: 1.4rem 0 0.5rem;
+}
+
+.reading code {
+	font-family: var(--mono);
+	font-size: 0.875em;
+}
+
+:is(.words, .talk) code {
+	padding: 0.1em 0.3em;
+	border-radius: 4px;
+	background: var(--ground);
+}
+
+.link {
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--accent);
+	font-weight: inherit;
+	text-align: inherit;
+	text-decoration: underline;
+	text-decoration-color: color-mix(in oklch, var(--accent) 45%, transparent);
+	text-underline-offset: 0.25em;
+}
+
+.link:hover {
+	background: none;
+	text-decoration-color: currentcolor;
+}
+
+.places,
+.talk {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.places {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.place {
+	background: var(--ground);
+	font-weight: 400;
+	text-align: left;
+}
+
+.place code {
+	color: var(--accent-strong);
+}
+
+.lines {
+	color: var(--soft);
+	font-size: 0.8125rem;
+	white-space: pre;
+}
+
+.talk > li {
+	padding-block: 0.75rem;
+	border-top: 1px solid var(--line);
+}
+
+.talk > .owner {
+	color: var(--soft);
+}
+
+.reading .talk .who {
+	margin-bottom: 0.2rem;
+	color: var(--soft);
+	font-size: 0.8125rem;
+}
+
+.who strong {
+	color: var(--ink);
+}
+
+.new {
+	padding: 0.05rem 0.4rem;
+	border-radius: 4px;
+	background: var(--tint);
+	color: var(--accent-strong);
+	font-weight: 600;
+}
+
+/* It has a row of its own, so that it never covers the question. */
+.to-reply {
+	flex: none;
+	border: 0;
+	border-top: 1px solid var(--line);
+	border-radius: 0;
+	background: var(--tint);
+	color: var(--accent-strong);
+	font-size: 0.8125rem;
+}
+
+.to-reply:focus-visible {
+	outline-offset: -3px;
+}
+
+.to-reply:hover {
+	background: var(--raised);
+}
+
+.status {
+	margin: 0;
+	padding: 0.9rem 1.25rem;
+	border-top: 1px solid var(--line);
+	background: var(--ground);
+}
+
+.answers {
+	display: grid;
+	flex: none;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 0.5rem 0.75rem;
+	align-items: end;
+	padding: 0.7rem 1.25rem 0.85rem;
+	border-top: 1px solid var(--line);
+	background: var(--ground);
+}
+
+.answers textarea {
+	min-height: 2.125rem;
+	max-height: 30vh;
+	resize: none;
+	field-sizing: content;
+}
+
+.reply {
+	display: grid;
+	grid-row: 2;
+	grid-column: 1;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 0.5rem;
+	align-items: end;
+}
+
+/* What to do next stands out: send what is typed, or else agree. */
+:is(.agree:not([aria-disabled="true"]), .reply.ready button) {
+	border-color: transparent;
+	background: var(--accent);
+	color: var(--on-accent);
+}
+
+:is(.agree:not([aria-disabled="true"]), .reply.ready button):hover {
+	background: var(--accent-strong);
+}
+
+.agree {
+	grid-row: 2;
+	grid-column: 2;
+	min-width: 6.5rem;
+}
+
+.agree[aria-disabled="true"] {
+	border-style: dashed;
+	background: none;
+	color: var(--soft);
+	cursor: not-allowed;
+}
+
+.answers > .hint {
+	grid-row: 3;
+	grid-column: 1 / -1;
+	text-align: right;
+}
+
+.hint:empty,
+.unsent:empty {
+	display: none;
+}
+
+.unsent {
+	grid-row: 1;
+	grid-column: 1 / -1;
+	padding: 0.6rem 0.75rem;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--paper);
+	font-size: 0.875rem;
+}
+
+.unsent p {
+	max-height: 6rem;
+	margin: 0 0 0.5rem;
+	overflow: auto;
+	white-space: pre-line;
+}
+
+.unsent button {
+	margin-right: 0.4rem;
+}
+
+.lost {
+	grid-area: 1 / 1 / -1 / -1;
+	place-self: center;
+	max-width: 34rem;
+	margin: 2rem;
+	font-size: 1.125rem;
+}
+
+/* A wide window puts the decision beside the code, at its full height. The same width is in pane-sizes.ts. */
+@media (min-width: 64rem) {
+	main {
+		grid-template-areas: "tree beside files below decision";
+		grid-template-rows: minmax(0, 1fr);
+		grid-template-columns:
+			var(--side, 15rem) auto minmax(0, 1fr)
+			auto var(--decision-width, clamp(25rem, 34vw, 34rem));
+	}
+
+	.beside-decision {
+		width: 9px;
+		height: auto;
+		border-block: 0;
+		border-inline: 1px solid var(--line);
+		cursor: col-resize;
+	}
+
+	.beside-decision::after {
+		width: 3px;
+		height: 2.25rem;
+	}
+
+	.decision {
+		height: auto;
+		max-height: none;
+	}
+
+	.reading {
+		flex: 1;
+		padding-top: 1.25rem;
+	}
+
+	/* Room for a few lines, as there is height to spare. */
+	.reply {
+		grid-column: 1 / -1;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.answers textarea {
+		min-height: 4.25rem;
+	}
+
+	.reply button {
+		justify-self: start;
+	}
+
+	.agree {
+		grid-column: 2;
+		align-self: end;
+	}
+}
+
+/* A small window shows the file list or the code, not both. */
+@media (max-width: 48rem) {
+	main {
+		grid-template-areas: "files" "below" "decision";
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	nav {
+		display: none;
+		grid-area: files;
+		z-index: 1;
+		padding-top: 3.25rem;
+	}
+
+	.browsing nav {
+		display: block;
+	}
+
+	.beside-files {
+		display: none;
+	}
+
+	.browse {
+		display: inline-block;
+		z-index: 2;
+	}
+
+	.browsing .tools {
+		z-index: 2;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	button,
+	.bar {
+		transition: none;
+	}
 }

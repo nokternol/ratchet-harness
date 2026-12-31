@@ -50,6 +50,8 @@ export interface InFile {
 	readonly onName: (name: string) => void;
 	/** Whether there is now something to go back to. */
 	readonly onWay: (canGoBack: boolean) => void;
+	/** The file now in view, if there is one. */
+	readonly onView: (path: string | undefined) => void;
 }
 
 /** A place in the repo to open in the owner's editor. */

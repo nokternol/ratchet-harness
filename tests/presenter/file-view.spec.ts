@@ -194,3 +194,29 @@ it("stays on the tab in view when a later one closes", () => {
 it("knows that the latest of two files is in view", () => {
 	expect(showing(aFile(), b).inView()).toEqual({ path: "src/b.ts" });
 });
+
+it("goes along the tabs with the arrow keys", () => {
+	const view = showing(aFile(), b);
+	view
+		.all('[role="tab"][aria-selected="true"]')[0]
+		?.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+		);
+	expect(view.tabs()).toEqual([
+		["src/a.ts", "true"],
+		["src/b.ts", "false"],
+	]);
+});
+
+it.each(["a.py", "a.go", "a.rb", "a.rs", "a.java", "a.yaml", "a.sh", "a.ts"])(
+	"colours the code of %s",
+	(path) => {
+		const view = showing(aFile(path, 'if x == "words": return 12'));
+		expect(view.all(".cm-line span").length).toBeGreaterThan(0);
+	},
+);
+
+it("leaves a file of an unknown kind plain", () => {
+	const view = showing(aFile("a.unknown", 'if x == "words"'));
+	expect(view.all(".cm-line span")).toEqual([]);
+});

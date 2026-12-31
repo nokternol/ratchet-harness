@@ -167,7 +167,7 @@ it("shows the owner the answer beneath what they asked", async () => {
 	await next();
 	await next("Because it is quick");
 	expect(saw[1]).toBe(
-		"A: Shall I do A?\n\nYou: Why?\n\nAgent: Because it is quick",
+		"A: Shall I do A?\n\nowner: Why?\n\nagent, new: Because it is quick",
 	);
 });
 
@@ -327,7 +327,7 @@ it("shows an answer although its decision was dropped", async () => {
 	edits(planOf(aChoice("B")));
 	await next("I have dropped it");
 	expect(saw[1]).toBe(
-		'B: About "A". You: Wrong question\n\nAbout "A". Agent: I have dropped it\n\nShall I do B?',
+		"B: Shall I do B?\n\n(A) owner: Wrong question\n\n(A) agent, new: I have dropped it",
 	);
 	expect(saw[2]).not.toContain("Wrong question");
 });

@@ -32,9 +32,9 @@ const reading = () => {
 
 it("asks for a file that is chosen", () => {
 	const page = aPage();
-	page.hears(tree);
+	page.hears({ ...tree, files: ["a.ts"] });
 	page.clicks("a.ts");
-	expect(page.sent).toEqual([{ type: "REQUEST_FILE", path: "src/a.ts" }]);
+	expect(page.sent).toEqual([{ type: "REQUEST_FILE", path: "a.ts" }]);
 });
 
 it("keeps the files when the decision comes", () => {
@@ -111,4 +111,36 @@ it("keeps the files in view while a question is typed", () => {
 	page.hears(file("let kept = 7;"));
 	ready(page).presses("r");
 	expect(page.text()).toContain("let kept = 7;");
+});
+
+it("says why a file cannot be shown", () => {
+	const page = aPage();
+	page.hears({ ...file(""), problem: "It may hold secrets", asked: true });
+	expect(page.text()).toContain("cannot be shown here. It may hold secrets");
+});
+
+it.each([
+	[
+		"src/a.ts:4-6",
+		{ type: "REQUEST_FILE", path: "src/a.ts", line: 4, toLine: 6 },
+	],
+	["src/a.ts", { type: "REQUEST_FILE", path: "src/a.ts" }],
+	["total()", { type: "FIND_NAME", name: "total" }],
+])("follows %s from the words of a decision", (code, sent) => {
+	const page = aPage();
+	page.hears(tree);
+	page.hears(aDecision({ text: `See \`${code}\` first` }));
+	page.clicks(code);
+	expect(page.sent).toEqual([sent]);
+});
+
+it("goes to a place in the code behind a decision", () => {
+	const page = aPage();
+	page.hears(
+		aDecision({ shows: [{ path: "src/a.ts", fromLine: 2, toLine: 3 }] }),
+	);
+	page.clicks("src/a.ts lines 2 to 3");
+	expect(page.sent).toEqual([
+		{ type: "REQUEST_FILE", path: "src/a.ts", line: 2, toLine: 3 },
+	]);
 });

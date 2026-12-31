@@ -18,14 +18,24 @@ export const readProjectFile = (repoRoot: string, path: string): string => {
 	return file.text;
 };
 
+/** Takes apart a place such as "src/a.ts:3-9". */
+export const placeIn = (
+	text: string,
+): {
+	readonly path: string;
+	readonly fromLine?: number;
+	readonly toLine?: number;
+} => {
+	const [, path, from, to] = /^(.+?):(\d+)(?:-(\d+))?$/.exec(text) ?? [];
+	if (path === undefined || from === undefined) return { path: text };
+	return { path, fromLine: Number(from), toLine: Number(to ?? from) };
+};
+
 /** Reads a place such as "src/a.ts:3-9". Throws with why when there is no such place. */
 export const readPlace = (repoRoot: string, text: string): FilePlace => {
-	const [, named, from, to] = /^(.+?):(\d+)(?:-(\d+))?$/.exec(text) ?? [];
-	const path = named ?? text;
+	const { path, fromLine, toLine } = placeIn(text);
 	const content = readProjectFile(repoRoot, path);
-	if (from === undefined) return { path, content };
-	const fromLine = Number(from);
-	const toLine = Number(to ?? from);
+	if (fromLine === undefined || toLine === undefined) return { path, content };
 	const lines = content.trimEnd().split("\n").length;
 	if (fromLine < 1 || toLine < fromLine || toLine > lines)
 		throw new Error(`${path} has lines 1 to ${lines}`);

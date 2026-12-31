@@ -18,7 +18,7 @@ The spec gives the decision window four keys: approve, other option, ask, open t
 
 | Matter | What the window does |
 | --- | --- |
-| Approving | Only the Agree button does it. No letter key does: a reply typed before its box is open would approve by its first "a" |
+| Approving | Only the Agree button does it. No letter key does: a reply typed before its box is open would approve by its first "a". It waits until the end of the question has been in view, and while a typed reply is not sent ([ADR 28](0028-the-question-comes-first-in-the-window.md)) |
 | Other keys | A key counts only after a second with no typing. Held keys and shortcuts such as Ctrl+A never count |
 | A question | It goes to whoever is driving the window, and the decision stays open ([ADR 20](0020-one-window-that-can-be-driven.md)) |
 | A reply | The walk stops until the agent has answered it ([ADR 22](0022-the-command-teaches-the-agent.md)) |

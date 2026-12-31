@@ -127,15 +127,28 @@ it("sends a file the window asks for", async () => {
 	});
 });
 
-it.each(["../secret.txt", "/etc/hostname", "src/lost.ts"])(
-	"sends nothing for %s",
+it.each(["../secret.txt", "/etc/hostname", "src/lost.ts", ".env"])(
+	"says why it cannot show %s, and sends none of it",
 	async (path) => {
 		const { window } = await aDesk();
 		window.says({ type: "REQUEST_FILE", path });
-		window.says({ type: "REQUEST_FILE", path: "src/a.ts" });
-		expect((await window.hears(2))[1]).toMatchObject({ path: "src/a.ts" });
+		expect((await window.hears(2))[1]).toEqual({
+			type: "OPEN_FILE",
+			path,
+			content: "",
+			asked: true,
+			problem: expect.stringContaining(path),
+		});
 	},
 );
+
+it("marks all the lines that the window asks for", async () => {
+	const { window } = await aDesk();
+	window.says({ type: "REQUEST_FILE", path: "src/a.ts", line: 2, toLine: 5 });
+	expect((await window.hears(2))[1]).toMatchObject({
+		highlight: { fromLine: 2, toLine: 5 },
+	});
+});
 
 it("opens a file of the repo in the owner's editor", async () => {
 	const { window, repoRoot, openInEditor } = await aDesk();

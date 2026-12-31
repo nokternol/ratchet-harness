@@ -1,4 +1,4 @@
-import { tellWindow } from "../hitl/index.ts";
+import { placeIn, tellWindow } from "../hitl/index.ts";
 import type { Draft, PlanDecision } from "../planning/index.ts";
 
 export type OwnerSays =
@@ -9,25 +9,26 @@ export type OwnerSays =
 
 const REPLY = "reply: ";
 
-const inTalk = ({ from, text }: Draft["talk"][number]): string =>
-	from === "owner" ? `You: ${text}` : `Agent: ${text}`;
-
-/** A decision's words, and all that was said about it since. What was said about one that is gone comes first. */
-const withTalk = (
-	{ title, text }: Pick<PlanDecision, "title" | "text">,
-	{ talk, unseen }: Talk,
-): string =>
-	[
-		...unseen.map((one) => `About "${one.title}". ${inTalk(one)}`),
-		text,
-		...talk.filter((one) => one.title === title).map(inTalk),
-	].join("\n\n");
-
 interface Talk {
+	/** All that was said about this plan, in order. */
 	readonly talk: Draft["talk"];
-	/** Talk that the owner has not had in view, about decisions that will not be asked again. */
-	readonly unseen: Draft["talk"];
+	/** How much of the talk the owner has had in view. */
+	readonly seen: number;
+	/** The titles that will still be asked. Talk about them waits until then. */
+	readonly toAsk: readonly string[];
 }
+
+/** What was said about this decision, and what the owner has not yet seen about any that is gone. */
+const talkBeside = (title: string, { talk, seen, toAsk }: Talk) =>
+	talk.flatMap(({ title: about, from, text }, index) => {
+		const isUnseen = index >= seen;
+		if (about !== title && (!isUnseen || toAsk.includes(about))) return [];
+		return {
+			...{ from, text },
+			...(about !== title && { about }),
+			...(isUnseen && from === "agent" && { isNew: true }),
+		};
+	});
 
 /** Puts one decision to the owner, with what it rests on beside it, and waits for as long as they need. */
 export const putToOwner = async (
@@ -45,7 +46,9 @@ export const putToOwner = async (
 		readonly version: string;
 	},
 ): Promise<OwnerSays> => {
-	for (const file of decision.shows) {
+	const { shows } = decision;
+	/** The first is opened again at the end, so that it is the one in view. */
+	for (const file of [...shows, ...shows.slice(0, shows.length > 1 ? 1 : 0)]) {
 		const shown = await tellWindow(socketPath, ["file", file]);
 		if (shown && !shown.ok)
 			throw new Error(
@@ -55,10 +58,14 @@ export const putToOwner = async (
 	const reply = await tellWindow(socketPath, [
 		"decide",
 		decision.title,
-		withTalk(decision, talk),
+		decision.text,
 		place,
 		plan,
 		version,
+		JSON.stringify({
+			talk: talkBeside(decision.title, talk),
+			shows: shows.map(placeIn),
+		}),
 	]);
 	if (!reply?.ok) return { kind: "gone" };
 	if (reply.text === "approve") return { kind: "agreed" };

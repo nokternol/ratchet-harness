@@ -61,7 +61,25 @@ const Seen = z.object({
 	type: z.literal("SET_DECISION"),
 	title: z.string(),
 	text: z.string(),
+	talk: z.array(
+		z.object({
+			from: z.string(),
+			text: z.string(),
+			about: z.string().optional(),
+			isNew: z.boolean().optional(),
+		}),
+	),
 });
+
+/** What the owner read, as one string: the question, then what was said. */
+const asRead = ({ title, text, talk }: z.infer<typeof Seen>): string =>
+	[
+		`${title}: ${text}`,
+		...talk.map(
+			({ from, text: said, about, isNew }) =>
+				`${about ? `(${about}) ` : ""}${from}${isNew ? ", new" : ""}: ${said}`,
+		),
+	].join("\n\n");
 
 const KINDS = {
 	review: REVIEW_PROMPT,
@@ -196,7 +214,7 @@ export const aPlanningDesk = async ({
 			void window.isLetGo().then(async () => {
 				for (const one of await window.hears(0)) {
 					const seen = Seen.safeParse(one);
-					if (seen.success) saw.push(`${seen.data.title}: ${seen.data.text}`);
+					if (seen.success) saw.push(asRead(seen.data));
 				}
 			});
 			const before = shown;

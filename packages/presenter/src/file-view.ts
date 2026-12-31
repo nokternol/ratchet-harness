@@ -1,8 +1,3 @@
-import { javascript } from "@codemirror/lang-javascript";
-import {
-	defaultHighlightStyle,
-	syntaxHighlighting,
-} from "@codemirror/language";
 import { MergeView } from "@codemirror/merge";
 import {
 	EditorState,
@@ -17,6 +12,7 @@ import {
 	EditorView,
 	lineNumbers,
 } from "@codemirror/view";
+import { coloured } from "./code-style.ts";
 import { nameAt } from "./name-at.ts";
 import type {
 	FileView,
@@ -35,8 +31,6 @@ interface Mounted {
 	/** Brings the marked lines into view. */
 	reveal?(): void;
 }
-
-const SCRIPT = /\.[cm]?[jt]sx?$/;
 
 /** What they left, and how far down it they were. */
 interface Left {
@@ -64,9 +58,8 @@ const reading = (path: string, onName: InFile["onName"]): Extension[] => [
 	EditorView.editable.of(false),
 	lineNumbers(),
 	EditorView.lineWrapping,
-	syntaxHighlighting(defaultHighlightStyle),
 	clicking(onName),
-	SCRIPT.test(path) ? javascript({ typescript: true, jsx: true }) : [],
+	coloured(path),
 ];
 
 const lineRange = (
@@ -122,7 +115,14 @@ const mountItem = (
 	isNew: boolean,
 ): Mounted => {
 	if (item.kind === "file") {
-		const { path, content, highlight } = item.file;
+		const { path, content, highlight, problem } = item.file;
+		if (problem !== undefined) {
+			const note = parent.ownerDocument.createElement("p");
+			note.className = "hint";
+			note.textContent = `This file cannot be shown here. ${problem}`;
+			parent.append(note);
+			return { destroy: () => note.remove() };
+		}
 		const view = new EditorView({
 			parent,
 			doc: content,
@@ -155,12 +155,21 @@ const mountItem = (
 
 export const fileView = (
 	root: HTMLElement,
-	{ onName, onWay }: InFile = { onName: () => {}, onWay: () => {} },
+	{ onName, onWay, onView }: InFile = {
+		onName: () => {},
+		onWay: () => {},
+		onView: () => {},
+	},
 ): FileView => {
 	const { ownerDocument: document } = root;
 	const tablist = document.createElement("div");
 	tablist.setAttribute("role", "tablist");
+	tablist.setAttribute("aria-label", "Open files");
 	const body = document.createElement("div");
+	body.id = "code";
+	body.className = "code";
+	body.tabIndex = 0;
+	body.setAttribute("role", "tabpanel");
 	root.append(tablist, body);
 
 	const tabs: TabItem[] = [];
@@ -182,24 +191,50 @@ export const fileView = (
 		onWay(true);
 	};
 
-	const renderTabs = () => {
-		tablist.replaceChildren();
-		for (const item of tabs) {
-			const path = pathOf(item);
-			const button = document.createElement("button");
-			button.type = "button";
-			button.setAttribute("role", "tab");
-			button.setAttribute("aria-selected", String(path === activePath));
-			button.textContent = path;
-			button.addEventListener("click", () => {
-				if (activePath === path) return;
-				leave();
-				activePath = path;
-				render();
-			});
-			tablist.append(button);
-		}
+	const choose = (path: string) => {
+		if (activePath === path) return;
+		leave();
+		activePath = path;
+		render();
 	};
+
+	/** The whole path is read out and copied, and page.css may cut its folders short. */
+	const tabFor = (path: string): HTMLButtonElement => {
+		const button = document.createElement("button");
+		const isActive = path === activePath;
+		button.type = "button";
+		button.title = path;
+		button.tabIndex = isActive ? 0 : -1;
+		button.setAttribute("role", "tab");
+		button.setAttribute("aria-selected", String(isActive));
+		button.setAttribute("aria-controls", body.id);
+		const nameStart = path.lastIndexOf("/") + 1;
+		const folders = document.createElement("span");
+		folders.className = "folders";
+		folders.textContent = path.slice(0, nameStart);
+		button.append(folders, path.slice(nameStart));
+		button.addEventListener("click", () => choose(path));
+		return button;
+	};
+
+	const renderTabs = () => {
+		const hadFocus = tablist.contains(document.activeElement);
+		tablist.replaceChildren(...tabs.map((item) => tabFor(pathOf(item))));
+		const active = tablist.querySelector<HTMLElement>("[aria-selected=true]");
+		active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+		if (hadFocus) active?.focus();
+		if (activePath) body.setAttribute("aria-label", activePath);
+		onView(activePath);
+	};
+
+	tablist.addEventListener("keydown", (event) => {
+		const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+		const at = tabs.findIndex((item) => pathOf(item) === activePath);
+		const next = step && tabs.at((at + step) % tabs.length);
+		if (!next) return;
+		event.preventDefault();
+		choose(pathOf(next));
+	});
 
 	const renderBody = (isNew: boolean) => {
 		mounted?.destroy();

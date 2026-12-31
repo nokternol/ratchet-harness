@@ -1,22 +1,22 @@
 import { expect, it } from "vitest";
-import { anAskBox } from "../support/an-ask-box.ts";
+import { aReplyBox } from "../support/a-reply-box.ts";
 
 /** A box with these words typed in it. */
 const holding = (words: string) => {
-	const box = anAskBox();
+	const box = aReplyBox();
 	box.types(words);
 	return box;
 };
 
-it("sends the question on Enter", () => {
+it("sends the words on Enter", () => {
 	const box = holding("Why now?");
 	box.presses("Enter");
 	expect(box.send.mock.calls).toEqual([["Why now?"]]);
 });
 
-it("sends the question with the button", () => {
+it("sends the words with the button", () => {
 	const box = holding("Why now?");
-	box.clicks("Send");
+	box.clicks("Send reply");
 	expect(box.send.mock.calls).toEqual([["Why now?"]]);
 });
 
@@ -32,12 +32,6 @@ it.each(["", "  \n"])("sends nothing for %j", (words) => {
 	expect(box.send).not.toHaveBeenCalled();
 });
 
-it("stays open when there is nothing to send", () => {
-	const box = holding("");
-	box.presses("Enter");
-	expect(box.isAsking()).toBe(true);
-});
-
 it("keeps Shift+Enter for a new line", () => {
 	const box = holding("Why now?");
 	box.presses("Enter", { shiftKey: true });
@@ -50,31 +44,24 @@ it("waits while a letter is being composed", () => {
 	expect(box.send).not.toHaveBeenCalled();
 });
 
-it("is ready to type in", () => {
-	expect(anAskBox().focused()).toBe("TEXTAREA");
-});
-
-it("goes once the question is sent", () => {
+it("is empty once the words are sent", () => {
 	const box = holding("Why now?");
 	box.presses("Enter");
-	expect(box.isAsking()).toBe(false);
+	expect(box.typed()).toBe("");
 });
 
-it.each([
-	["Escape", (box: ReturnType<typeof anAskBox>) => box.presses("Escape")],
-	["the button", (box: ReturnType<typeof anAskBox>) => box.clicks("Cancel")],
-])("goes when cancelled with %s", (_, cancel) => {
-	const box = anAskBox();
-	cancel(box);
-	expect(box.isAsking()).toBe(false);
-});
-
-it("says that it was cancelled", () => {
-	const box = anAskBox();
+it("keeps the words when they leave it with Escape", () => {
+	const box = holding("Why now?");
 	box.presses("Escape");
-	expect(box.cancel).toHaveBeenCalledOnce();
+	expect([box.isReplying(), box.typed()]).toEqual([false, "Why now?"]);
+});
+
+it("adds given words after those that are there", () => {
+	const box = holding("First");
+	box.start("second");
+	expect(box.typed()).toBe("First\nsecond");
 });
 
 it("says what to type", () => {
-	expect(anAskBox().label()).toContain("Your reply");
+	expect(aReplyBox().label()).toContain("Your reply");
 });

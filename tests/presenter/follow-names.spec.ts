@@ -91,7 +91,7 @@ it("takes no letter typed in the box as a command", () => {
 	expect(page.presses("r")).toBe(true);
 	page.waits(2000);
 	page.presses("o");
-	expect(page.isAsking()).toBe(false);
+	expect(page.isReplying()).toBe(false);
 	expect(page.sent).toEqual([]);
 });
 
@@ -121,7 +121,6 @@ it("takes the buttons away when they answered in the chat, and keeps what they w
 	const page = aPage();
 	page.hears(aDecision());
 	page.waits(2000);
-	page.clicks("Reply");
 	page.types("But what about");
 	page.hears({ type: "WITHDRAW", text: "You answered in the chat." });
 	expect(page.text()).toContain("You answered in the chat.");

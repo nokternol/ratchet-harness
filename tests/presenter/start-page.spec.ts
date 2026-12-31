@@ -28,7 +28,7 @@ it("ignores a key pressed as the window opens", () => {
 	const page = deciding();
 	page.waits(999);
 	page.presses("r");
-	expect(page.boxes()).toBe(0);
+	expect(page.isReplying()).toBe(false);
 });
 
 it("ignores the button as the window opens", () => {
@@ -51,7 +51,7 @@ it("ignores a held key", () => {
 	const page = deciding();
 	page.waits(1000);
 	page.presses("r", { repeat: true });
-	expect(page.boxes()).toBe(0);
+	expect(page.isReplying()).toBe(false);
 });
 
 it.each(["ctrlKey", "altKey", "metaKey"])(
@@ -60,7 +60,7 @@ it.each(["ctrlKey", "altKey", "metaKey"])(
 		const page = deciding();
 		page.waits(1000);
 		page.presses("r", { [modifier]: true });
-		expect(page.boxes()).toBe(0);
+		expect(page.isReplying()).toBe(false);
 	},
 );
 
@@ -114,7 +114,7 @@ it("opens no reply for an r typed among other letters", () => {
 	page.presses("b");
 	page.waits(999);
 	page.presses("r");
-	expect(page.boxes()).toBe(0);
+	expect(page.isReplying()).toBe(false);
 });
 
 it("lets the button be pressed from the keyboard", () => {

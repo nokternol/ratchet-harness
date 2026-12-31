@@ -7,8 +7,16 @@ const files = ["src/b.ts", "README.md", "src/a/z.ts", "src/a.ts", "docs/x.md"];
 const aTree = (given: readonly string[] = files) => {
 	const { body } = aWindowBody();
 	const open = vi.fn<(path: string) => void>();
-	fileTree(body, { rootName: "shop", files: given }, open);
-	return { root: body, open };
+	const tree = fileTree(body, { rootName: "shop", files: given }, open);
+	return { root: body, open, ...tree };
+};
+
+/** A tree with every folder opened. */
+const anOpenTree = () => {
+	const tree = aTree();
+	tree.mark("docs/x.md");
+	tree.mark("src/a/z.ts");
+	return tree;
 };
 
 const titles = (root: HTMLElement) =>
@@ -22,7 +30,7 @@ it("names the repo", () => {
 });
 
 it("puts folders first, in order", () => {
-	const summaries = [...aTree().root.querySelectorAll("summary")];
+	const summaries = [...anOpenTree().root.querySelectorAll("summary")];
 	expect(summaries.map((summary) => summary.textContent)).toEqual([
 		"docs",
 		"src",
@@ -31,7 +39,7 @@ it("puts folders first, in order", () => {
 });
 
 it("puts files in order", () => {
-	expect(titles(aTree().root)).toEqual([
+	expect(titles(anOpenTree().root)).toEqual([
 		"docs/x.md",
 		"src/a/z.ts",
 		"src/a.ts",
@@ -41,11 +49,11 @@ it("puts files in order", () => {
 });
 
 it("shows only a file's own name", () => {
-	expect(chosen(aTree().root)?.textContent).toBe("z.ts");
+	expect(chosen(anOpenTree().root)?.textContent).toBe("z.ts");
 });
 
 it("opens the file that is chosen", () => {
-	const { root, open } = aTree();
+	const { root, open } = anOpenTree();
 	chosen(root)?.click();
 	expect(open.mock.calls).toEqual([["src/a/z.ts"]]);
 });
@@ -62,4 +70,16 @@ it("takes the place of the tree before", () => {
 	const { root, open } = aTree();
 	fileTree(root, { rootName: "shop", files: ["one.ts"] }, open);
 	expect(titles(root)).toEqual(["one.ts"]);
+});
+
+it("makes only what is in open folders", () => {
+	expect(titles(aTree().root)).toEqual(["README.md"]);
+});
+
+it("marks the one file in view", () => {
+	const { root, mark } = aTree();
+	mark("README.md");
+	mark("src/a/z.ts");
+	const marked = [...root.querySelectorAll<HTMLElement>("[aria-current]")];
+	expect(marked.map((one) => one.title)).toEqual(["src/a/z.ts"]);
 });

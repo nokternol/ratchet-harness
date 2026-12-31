@@ -84,7 +84,9 @@ The agent mends the plan file and runs `ratchet next <name>` again. Another mode
 ### When you decide
 
 - **Follow the code.** Click any name, or type it in the Find box, to see where it is declared and what uses it. Back returns you to where you were.
-- **Answer where you like.** Reply in the window, or just tell your agent in the chat. Only the Agree button agrees.
+- **Go from the words to the code.** File names, line numbers and names of code in the text are links. "The code behind this" lists every place the decision rests on.
+- **Make room.** Drag the bars between the parts of the window. "Put sizes back" undoes it, and so does the next decision.
+- **Answer where you like.** Reply in the window, or just tell your agent in the chat. Only the Agree button agrees, once you have seen the end of the question.
 - **Reply with anything.** Ask why, disagree, or say the question is wrong. Talk never counts as a yes.
 - **If you change your mind,** the agent first checks what that breaks and tells you. It then changes only those parts. What you agreed stays agreed unless its words change.
 - **If the agent has gone quiet,** tell it to carry on. Nothing is lost if a session ends: any new session can pick the plan up.
