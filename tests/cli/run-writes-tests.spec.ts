@@ -1,0 +1,124 @@
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { run } from "../../src/cli/run.ts";
+import { writePlan } from "../../src/compiler/index.ts";
+import { aLockName } from "../support/a-lock.ts";
+import { aModelServer } from "../support/a-model-server.ts";
+import { aPlan, aSlice } from "../support/a-plan.ts";
+import { aProject } from "../support/a-project.ts";
+import { aRepo, putFile } from "../support/a-repo.ts";
+
+const WORDS = `# Ask
+Add up my times
+
+# Contract
+## src/history.ts
+\`\`\`ts
+export declare const total: (minutes: readonly number[]) => number;
+\`\`\`
+# Tests
+## tests/history.spec.ts
+Judges: src/history.ts
+### adds the times
+- Given: nothing else
+- Then: \`expect(total([90, 30])).toBe(120)\`
+`;
+const testSaying = (sum: number) =>
+	`import { expect, it } from "vitest";\nimport { total } from "../src/history.js";\n\nit("adds the times", () => {\n\texpect(total([90, 30])).toBe(${sum});\n});\n`;
+const CODE =
+	"export const total = (minutes: readonly number[]): number =>\n\tminutes.reduce((sum, one) => sum + one, 0);\n";
+
+const aServerSaying = (reply: unknown) =>
+	aModelServer({
+		body: JSON.stringify({
+			choices: [
+				{ message: { content: JSON.stringify(reply) }, finish_reason: "stop" },
+			],
+		}),
+	});
+
+/** Runs a plan whose test is only listed, with one model that writes the test and a cheaper one that writes the code. */
+const running = async (
+	sum: number,
+	harm: string | null = null,
+	files: Readonly<Record<string, string>> = {},
+) => {
+	const repoRoot = aProject({ ".gitignore": "node_modules\n", ...files });
+	execFileSync("git", ["init", "-q"], { cwd: repoRoot });
+	const slice = aSlice({
+		id: "history",
+		complexity: harm ? "T3_ARCHITECTURAL" : "T1_MECHANICAL",
+		signals: { harm_past_checks: harm },
+	});
+	writePlan(repoRoot, aPlan({ slices: [slice] }), { words: WORDS });
+	const builder = await aServerSaying({
+		files: [{ path: "src/history.ts", content: CODE }],
+	});
+	const writer = await aServerSaying({ content: testSaying(sum) });
+	const home = aRepo();
+	const entry = (name: string, url: string, starts: string) => ({
+		...{ name, url, starts, via: "openai", model: name },
+	});
+	putFile(
+		home,
+		"models.json",
+		JSON.stringify([
+			entry("builder", builder.url, "T1"),
+			entry("writer", writer.url, "T3"),
+		]),
+	);
+	const said: string[] = [];
+	const place = {
+		repoRoot,
+		cacheFolder: home,
+		lockName: aLockName(),
+		timeoutMs: 60_000,
+		modelList: join(home, "models.json"),
+		env: {},
+	};
+	vi.stubEnv("HOME", home);
+	onTestFinished(() => {
+		vi.unstubAllEnvs();
+	});
+	const { text } = await run("accounts", place, (line) => said.push(line));
+	return { text, said, builder, writer, repoRoot };
+};
+
+it("builds a slice whose test was only listed", async () => {
+	const { text, said } = await running(120);
+	expect({ text, said }).toEqual({
+		text: "1 of 1 slices built",
+		said: ["history passed"],
+	});
+}, 60_000);
+
+it("builds nothing when the test cannot be written as listed", async () => {
+	const { builder, writer, repoRoot } = await running(121);
+	expect({
+		builds: builder.asked.length,
+		writes: writer.asked.length,
+		test: existsSync(join(repoRoot, "tests/history.spec.ts")),
+	}).toEqual({ builds: 0, writes: 3, test: false });
+}, 60_000);
+
+it("asks no model when a check has no tool", async () => {
+	const { text, writer } = await running(120, "It wipes the history");
+	expect({ text, asked: writer.asked.length }).toEqual({
+		text: expect.stringContaining(
+			"stryker with vitest, for the mutation check",
+		),
+		asked: 0,
+	});
+});
+
+it("goes on without a check that the project switches off, and says so", async () => {
+	const packs = join(import.meta.dirname, "../../src/packs/index.ts");
+	const { text } = await running(121, "It wipes the history", {
+		"ratchet.config.ts": `import { typescriptPack } from ${JSON.stringify(packs)};\nexport default (setup) => ({ ...typescriptPack(setup), notUsed: ["mutation"] });\n`,
+	});
+	expect(text).toContain(
+		"0 of 1 slices built\nNo mutation check, as this project does without it: history",
+	);
+}, 60_000);

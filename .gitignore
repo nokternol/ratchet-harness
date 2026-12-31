@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.local
+.claude/settings.local.json
+.vitest/
+.stryker-tmp
+plans/
+.spec/
+evals/
+.claude/settings.json
+.plans/

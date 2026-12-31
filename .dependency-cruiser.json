@@ -1,0 +1,34 @@
+{
+	"forbidden": [
+		{
+			"name": "deep-modules",
+			"comment": "Another module may be used only through its index.ts.",
+			"severity": "error",
+			"from": {
+				"path": "^src/([^/]+)/"
+			},
+			"to": {
+				"path": "^src/[^/]+/",
+				"pathNot": ["^src/$1/", "^src/[^/]+/index\\.ts$"]
+			}
+		},
+		{
+			"name": "no-circles",
+			"comment": "Files that need each other cannot be understood or tested apart.",
+			"severity": "error",
+			"from": {},
+			"to": {
+				"circular": true
+			}
+		}
+	],
+	"options": {
+		"doNotFollow": {
+			"path": "node_modules"
+		},
+		"tsPreCompilationDeps": true,
+		"tsConfig": {
+			"fileName": "tsconfig.json"
+		}
+	}
+}

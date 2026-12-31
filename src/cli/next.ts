@@ -1,0 +1,408 @@
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { PlanIdSchema, readWords } from "../compiler/index.ts";
+import { SliceSandbox } from "../execution/index.ts";
+import { repoFiles, toolRunner } from "../gates/index.ts";
+import { readPlace, tellWindow } from "../hitl/index.ts";
+import { userModels } from "../models/index.ts";
+import {
+	DECISION_GUIDANCE,
+	DECISIONS_FORM,
+	type Draft,
+	isSound,
+	PLAN_GUIDANCE,
+	type PlanDecision,
+	REPLY_GUIDANCE,
+	REVIEW_PROMPT,
+	readDecisions,
+	readDraft,
+	readPlanFile,
+	reviewPlan,
+	saveDraft,
+} from "../planning/index.ts";
+import {
+	contractProblems,
+	type TestList,
+	testListIn,
+} from "../test-writer/index.ts";
+import type { Ending, Place } from "./command-types.ts";
+import { cutApproved } from "./cut-approved.ts";
+import { type OwnerSays, putToOwner } from "./discuss.ts";
+import { ensureWindow } from "./hold-window.ts";
+import { isAmended, isCut, planFile, planName } from "./plan-place.ts";
+import { outsideReviewer } from "./reviewer.ts";
+import { windowSocket } from "./window.ts";
+
+/** What the owner is asked last, about the plan as a whole. */
+const BUILD = "Build this plan?";
+const NO_TESTS_NEEDED = /^#{1,2}\s+tests\s+none\b/im;
+
+interface Step {
+	readonly name: string;
+	readonly place: Place;
+	readonly say: (line: string) => void;
+	/** The whole plan file, as it was when this command began. */
+	readonly words: string;
+	readonly ask: string;
+	readonly plan: string;
+	readonly tests: TestList;
+	draft: Draft;
+}
+
+const done = (text: string): Ending => ({ exitCode: 0, text });
+const refused = (text: string): Ending => ({ exitCode: 2, text });
+
+const keep = (step: Step, changes: Partial<Draft>): void => {
+	step.draft = { ...step.draft, ...changes };
+	saveDraft(step.place.repoRoot, step.name, step.draft);
+};
+
+/** How far the plan has come. One that was cut, and mended since, starts from what was approved. */
+const draftOf = (repoRoot: string, name: string): Draft => {
+	const draft = readDraft(repoRoot, name);
+	if (draft.review || !isCut(repoRoot, name)) return draft;
+	const before = readPlanFile(readWords(repoRoot, name));
+	if (!before.ok) return draft;
+	const listed = readDecisions(before.decisions ?? "None");
+	return {
+		...draft,
+		review: { findings: "" },
+		settled: before.plan,
+		steered: true,
+		agreed: listed.ok ? listed.decisions.map(({ mark }) => mark) : [],
+	};
+};
+
+/** Reads the plan file, or says all that keeps it from being built. */
+const readStep = (
+	name: string,
+	place: Place,
+	say: Step["say"],
+):
+	| { readonly ok: true; readonly step: Step; readonly decisions?: string }
+	| { readonly ok: false; readonly ending: Ending } => {
+	const file = planFile(name);
+	const path = join(place.repoRoot, file);
+	const mend = (problems: string): Ending =>
+		refused(`${file}: ${problems}\nMend it, then run: ratchet next ${name}`);
+	if (!existsSync(path))
+		return {
+			ok: false,
+			ending: refused(
+				`There is no ${file}. Run: ratchet start ${name} "<the owner's own words>"`,
+			),
+		};
+	const words = readFileSync(path, "utf8");
+	const reading = readPlanFile(words);
+	if (!reading.ok) return { ok: false, ending: mend(reading.problem) };
+	const tests = testListIn(reading.plan);
+	if (!tests.ok) return { ok: false, ending: mend(tests.problems.join("\n")) };
+	if (tests.value.files.size === 0 && !NO_TESTS_NEEDED.test(reading.plan))
+		return {
+			ok: false,
+			ending: mend(`It lists no tests.\n\n${PLAN_GUIDANCE}\n`),
+		};
+	const unjudged = contractProblems(tests.value, (one) =>
+		existsSync(join(place.repoRoot, one)),
+	);
+	if (unjudged.length > 0)
+		return { ok: false, ending: mend(unjudged.join("\n")) };
+	/** A plan that was cut once has had its test files written. */
+	const taken = isCut(place.repoRoot, name)
+		? []
+		: [...tests.value.files.keys()].filter((one) =>
+				existsSync(join(place.repoRoot, one)),
+			);
+	if (taken.length > 0)
+		return {
+			ok: false,
+			ending: mend(
+				`${taken.join(", ")} is there already. The harness writes whole test files and never changes one that exists. List the new tests in a new file beside it`,
+			),
+		};
+	const { ask, plan, decisions } = reading;
+	const draft = draftOf(place.repoRoot, name);
+	const step = { name, place, say, words, ask, plan, draft };
+	return {
+		ok: true,
+		step: { ...step, tests: tests.value },
+		...(decisions !== undefined && { decisions }),
+	};
+};
+
+/** Has a model from another company look at the plan. Gives nothing when the user has none. */
+const review = async (
+	{ ask, plan, place, say }: Step,
+	change?: { readonly before: string; readonly said: string },
+): Promise<{ readonly by: string; readonly findings: string } | undefined> => {
+	const { repoRoot, modelList, env, timeoutMs } = place;
+	const models = userModels({ listPath: modelList, env, timeoutMs });
+	const reviewer = outsideReviewer(models, env);
+	if (!reviewer) return undefined;
+	say(`${reviewer.name} reviews the ${change ? "changes" : "plan"}`);
+	const sandbox = new SliceSandbox({
+		repoRoot,
+		writable: [],
+		oracles: [],
+		oneWayDoors: [],
+	});
+	const findings = await reviewPlan({
+		model: reviewer.client,
+		ask,
+		plan,
+		repoFiles: await repoFiles(toolRunner(timeoutMs), repoRoot),
+		read: (path) => {
+			const file = sandbox.read(path);
+			return file.ok ? file.text : undefined;
+		},
+		...(change && { change }),
+	});
+	return { by: reviewer.name, findings };
+};
+
+const afterReview = ({ name, draft }: Step): Ending => {
+	const { by, findings = "" } = draft.review ?? {};
+	return done(
+		[
+			by
+				? `${by} reviewed the plan:\n\n${findings}\n\nCheck each finding against the code before you act on it. Where it holds, mend the plan with the smallest change.`
+				: `No model from another company is listed, so nobody else has reviewed this plan. Tell the owner that. Attack it yourself, and mend what you find:\n\n${REVIEW_PROMPT}`,
+			`Then find what only the owner can settle.\n\n${DECISION_GUIDANCE}`,
+			DECISIONS_FORM,
+			`Then run, in the background: ratchet next ${name}\nA window opens for the owner. The command ends when they have said something.`,
+		].join("\n\n"),
+	);
+};
+
+const answerThem = ({ name, draft }: Step): Ending => {
+	const { title = "", text = "" } = draft.owed ?? {};
+	return done(
+		`The owner says about "${title}":\n\n${text}\n\n${REPLY_GUIDANCE}\n\nThen run, in the background: ratchet next ${name} "<your answer to them>"`,
+	);
+};
+
+const heard = (step: Step, title: string, text: string): Ending => {
+	const { talk } = step.draft;
+	keep(step, {
+		steered: true,
+		owed: { title, text },
+		talk: [...talk, { title, from: "owner", text }],
+	});
+	return answerThem(step);
+};
+
+const windowGone = ({ name }: Step): Ending => ({
+	exitCode: 1,
+	text: `The window was closed, or another command took its place. Nothing more was agreed. Tell the owner, and when they are ready run: ratchet next ${name}`,
+});
+
+/** Looks once for what the owner's answers broke. Gives nothing when all is well. */
+const reviewChanges = async (step: Step): Promise<Ending | undefined> => {
+	const { plan, draft, name } = step;
+	if (!draft.steered || draft.settled === undefined || draft.settled === plan)
+		return undefined;
+	const said = draft.talk.map(
+		({ title, from, text }) => `${title}, ${from}: ${text}`,
+	);
+	const change = {
+		before: draft.settled,
+		said: said.join("\n") || "Nothing. The plan was mended after it was cut.",
+	};
+	const found = await review(step, change);
+	keep(step, { settled: plan, steered: false });
+	if (!found || isSound(found.findings)) return undefined;
+	return done(
+		`${found.by} looked for what the changes broke:\n\n${found.findings}\n\nCheck each against the code. Mend what holds. Put a new choice for the owner under Decisions.\nThen run, in the background: ratchet next ${name}`,
+	);
+};
+
+const lastWords = ({ plan, tests }: Step, agreed: number): string => {
+	const files = [...tests.files.values()];
+	const count = files.reduce((sum, file) => sum + file.tests.length, 0);
+	const writes = new Set(files.flatMap(({ judges }) => judges));
+	return [
+		agreed > 0
+			? "You have agreed every decision in it."
+			: "Your agent found nothing in it that you need to decide. Reply if you think otherwise.",
+		count > 0
+			? `Cheap models will write ${count} tests, then the code to pass them, in ${[...writes].join(", ")}.`
+			: `The tests are there already. The whole plan is ${plan.split("\n").length} lines.`,
+		"The plan is open above. If you agree, it is fixed as it stands and made ready to build.",
+	].join("\n\n");
+};
+
+type Ask = (
+	decision: Pick<PlanDecision, "title" | "text" | "shows">,
+	index: number,
+) => Promise<OwnerSays>;
+
+/** Gives what the agent must do now, or nothing once the owner has agreed. */
+const unlessAgreed = async (
+	step: Step,
+	title: string,
+	asked: Promise<OwnerSays>,
+): Promise<Ending | undefined> => {
+	const answer = await asked;
+	if (answer.kind === "gone") return windowGone(step);
+	keep(step, { seen: step.draft.talk.length });
+	return answer.kind === "said" ? heard(step, title, answer.text) : undefined;
+};
+
+const agreeEach = async (
+	step: Step,
+	decisions: readonly PlanDecision[],
+	ask: Ask,
+): Promise<Ending | undefined> => {
+	for (const [index, decision] of decisions.entries()) {
+		if (step.draft.agreed.includes(decision.mark)) continue;
+		const { title, mark } = decision;
+		const other = await unlessAgreed(step, title, ask(decision, index + 1));
+		if (other) return other;
+		keep(step, { agreed: [...step.draft.agreed, mark] });
+	}
+	return undefined;
+};
+
+const agreeWhole = async (
+	step: Step,
+	agreed: number,
+	ask: Ask,
+): Promise<Ending | undefined> => {
+	const file = planFile(step.name);
+	const whole = { title: BUILD, text: lastWords(step, agreed), shows: [file] };
+	const other = await unlessAgreed(step, BUILD, ask(whole, agreed + 1));
+	if (other) return other;
+	const now = readFileSync(join(step.place.repoRoot, file), "utf8");
+	if (now === step.words) return undefined;
+	return {
+		exitCode: 1,
+		text: `The plan changed while the owner was reading it, so it is not approved. Run: ratchet next ${step.name}`,
+	};
+};
+
+/** Show lines that name no real place, found before the owner is called to the window. */
+const faultsIn = (
+	{ title, shows }: PlanDecision,
+	{ repoRoot }: Place,
+): string[] =>
+	shows.flatMap((text) => {
+		try {
+			readPlace(repoRoot, text);
+			return [];
+		} catch (error) {
+			const why = error instanceof Error ? error.message : String(error);
+			return `"${title}" cannot show ${text}: ${why}. Mend its Show line`;
+		}
+	});
+
+/** Walks the owner through what they have not yet agreed, then the plan as a whole. */
+const discuss = async (
+	step: Step,
+	decisions: readonly PlanDecision[],
+	hold: () => Promise<void>,
+): Promise<Ending> => {
+	const { name, place, words } = step;
+	const socketPath = windowSocket(place);
+	const isOpen = ({ mark }: PlanDecision) => !step.draft.agreed.includes(mark);
+	const unshown = decisions
+		.filter(isOpen)
+		.flatMap((one) => faultsIn(one, place));
+	if (unshown.length > 0)
+		return refused(`${planFile(name)}: ${unshown.join("\n")}`);
+	const version = createHash("sha256").update(words).digest("hex");
+	const ask: Ask = async (decision, index) => {
+		await ensureWindow(socketPath, hold);
+		const { talk, seen } = step.draft;
+		const titles = [
+			BUILD,
+			...decisions.filter(isOpen).map(({ title }) => title),
+		];
+		return putToOwner(socketPath, decision, {
+			talk,
+			unseen: talk.slice(seen).filter(({ title }) => !titles.includes(title)),
+			place: `${index}/${decisions.length + 1}`,
+			plan: name,
+			version,
+		});
+	};
+	const other =
+		(await agreeEach(step, decisions, ask)) ??
+		(await reviewChanges(step)) ??
+		(await agreeWhole(step, decisions.length, ask));
+	if (other) return other;
+	keep(step, { approved: words });
+	await tellWindow(socketPath, ["shut"]);
+	return cutApproved(name, words, place, step.say);
+};
+
+/** Notes the agent's answer to the owner. Gives what to do instead when one is missing or not wanted. */
+const answered = (
+	step: Step,
+	answer: string | undefined,
+): Ending | undefined => {
+	const { owed, ...rest } = step.draft;
+	if (!owed)
+		return answer
+			? refused("The owner has said nothing that waits for an answer")
+			: undefined;
+	if (!answer) return answerThem(step);
+	step.draft = rest;
+	const said = { title: owed.title, from: "agent", text: answer } as const;
+	keep(step, { talk: [...rest.talk, said] });
+	return undefined;
+};
+
+/** Drops an approval that was for other words. */
+const isApproved = (step: Step): boolean => {
+	const { approved, ...rest } = step.draft;
+	if (approved === step.words) return true;
+	step.draft = rest;
+	return false;
+};
+
+const afterReading = async (
+	step: Step,
+	decisions: string | undefined,
+	answer: string | undefined,
+	hold: () => Promise<void>,
+): Promise<Ending> => {
+	const { name, words, place, say } = step;
+	if (isApproved(step)) return cutApproved(name, words, place, say);
+	if (!step.draft.review)
+		keep(step, { review: (await review(step)) ?? { findings: "" } });
+	else if (decisions !== undefined) {
+		const listed = readDecisions(decisions);
+		if (!listed.ok)
+			return refused(
+				`${planFile(name)}: ${listed.problem}\n\n${DECISIONS_FORM}`,
+			);
+		const instead = answered(step, answer);
+		if (instead) return instead;
+		if (step.draft.settled === undefined) keep(step, { settled: step.plan });
+		return discuss(step, listed.decisions, hold);
+	}
+	return afterReview(step);
+};
+
+/** Does the one next step of a plan, or tells the agent to do it. Everything is worked out from files, so any session can carry on. */
+export const next = async (
+	target: string,
+	answer: string | undefined,
+	place: Place,
+	say: (line: string) => void,
+	hold: () => Promise<void>,
+): Promise<Ending> => {
+	const name = planName(target);
+	if (!PlanIdSchema.safeParse(name).success)
+		return refused(
+			`Use only small letters, numbers and hyphens in the name: not ${name}`,
+		);
+	if (isCut(place.repoRoot, name) && !isAmended(place.repoRoot, name))
+		return done(
+			`${name} is approved and ready. Run, in the background: ratchet run ${name}`,
+		);
+	const read = readStep(name, place, say);
+	if (!read.ok) return read.ending;
+	return afterReading(read.step, read.decisions, answer, hold);
+};

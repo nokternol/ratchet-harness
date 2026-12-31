@@ -1,0 +1,59 @@
+{
+	"name": "ratchet-harness",
+	"version": "1.0.0",
+	"description": "Plans a software change with its owner, then has cheap models build it.",
+	"directories": {
+		"test": "tests"
+	},
+	"bin": {
+		"ratchet": "dist/cli/main.js"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.build.json && vite build packages/presenter",
+		"smoke": "node src/scripts/smoke.mjs",
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit",
+		"lint": "biome check .",
+		"check": "node src/scripts/adr-rules.mjs && tsc --noEmit && biome check . && depcruise --config .dependency-cruiser.json src packages && vitest run"
+	},
+	"keywords": [],
+	"author": "Mark Butterworth",
+	"license": "ISC",
+	"type": "module",
+	"dependencies": {
+		"ws": "8.23.4",
+		"zod": "4.6.7",
+		"typescript": "7.1.2"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.12",
+		"@codemirror/lang-javascript": "6.2.5",
+		"@codemirror/language": "6.13.1",
+		"@codemirror/merge": "6.13.0",
+		"@codemirror/state": "6.7.6",
+		"@codemirror/view": "6.44.4",
+		"@types/node": "26.6.12",
+		"@types/ws": "8.18.2",
+		"dependency-cruiser": "18.9.1",
+		"happy-dom": "21.0.4",
+		"vite": "8.4.5",
+		"vite-plugin-singlefile": "2.3.4",
+		"vitest": "5.1.2"
+	},
+	"private": true,
+	"files": [
+		"dist",
+		"packages/presenter/dist",
+		"README.md"
+	],
+	"os": [
+		"linux"
+	],
+	"engines": {
+		"node": ">=26"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/nokternol/ratchet-harness.git"
+	}
+}

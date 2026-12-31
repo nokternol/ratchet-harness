@@ -1,0 +1,138 @@
+:root {
+	color-scheme: light;
+	font:
+		16px / 1.5 system-ui,
+		sans-serif;
+}
+
+body {
+	margin: 0;
+}
+
+main {
+	display: grid;
+	grid-template: "tree files" minmax(0, 1fr) "decision decision" auto / 14rem minmax(
+			0,
+			1fr
+		);
+	height: 100vh;
+	overflow-wrap: anywhere;
+}
+
+nav,
+.files,
+.decision {
+	min-height: 0;
+	overflow: auto;
+	padding: 0.75rem 1rem;
+}
+
+nav {
+	grid-area: tree;
+	border-right: 1px solid #ccc;
+	font-size: 0.9rem;
+}
+
+nav ul {
+	margin: 0;
+	padding-left: 0.75rem;
+	list-style: none;
+}
+
+[role="tab"][aria-selected="true"] {
+	font-weight: 600;
+	border-bottom-width: 3px;
+}
+
+.marked {
+	background: #fff3b0;
+}
+
+.decision {
+	grid-area: decision;
+	max-height: 60vh;
+	border-top: 2px solid;
+}
+
+h1 {
+	margin: 0.25rem 0 0.75rem;
+	font-size: 1.4rem;
+}
+
+p {
+	margin: 0;
+}
+
+.words {
+	max-width: 65ch;
+	margin: 0 0 1rem;
+	white-space: pre-wrap;
+}
+
+button {
+	margin-right: 0.5rem;
+	padding: 0.4rem 0.9rem;
+	font: inherit;
+}
+
+nav button {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+button[aria-keyshortcuts]::after {
+	content: " (" attr(aria-keyshortcuts) ")";
+}
+
+label,
+textarea {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	font: inherit;
+}
+
+textarea {
+	margin: 0.25rem 0 0.75rem;
+}
+
+.files {
+	display: grid;
+	grid-area: files;
+	grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
+	gap: 0.5rem;
+	font-size: 0.9rem;
+}
+
+/* The tabs and the button stay in view while the file below them scrolls. */
+.files > div {
+	display: contents;
+}
+
+.files > button {
+	grid-area: 1 / 2;
+	align-self: start;
+}
+
+.files > div > div {
+	grid-area: 2 / 1 / auto / span 2;
+	overflow: auto;
+}
+
+.files [role="tablist"] {
+	grid-area: 1 / 1;
+}
+
+/* The answers cannot be used while a reply is typed. */
+.decision:has(textarea) > button {
+	display: none;
+}
+
+/* There is nothing to open until a tab is there. */
+.files:not(:has([role="tab"])) > button {
+	display: none;
+}
