@@ -44,6 +44,8 @@ export const projectKey = async (
 	runTool: RunTool,
 	repoRoot: string,
 	settings: unknown,
+	/** Files that decide nothing. */
+	leaveOut: readonly string[] = [],
 ): Promise<string> => {
 	const result = await runTool({
 		tool: "git",
@@ -53,7 +55,8 @@ export const projectKey = async (
 	if (result.exitCode !== 0) {
 		throw new BrokenToolError("git", "it could not list the files");
 	}
-	const paths = result.stdout.split("\0").filter(Boolean).sort();
+	const counts = (path: string) => path !== "" && !leaveOut.includes(path);
+	const paths = result.stdout.split("\0").filter(counts).sort();
 	const deletedResult = await runTool({
 		tool: "git",
 		args: ["ls-files", "--deleted", "-z"],
@@ -62,7 +65,7 @@ export const projectKey = async (
 	if (deletedResult.exitCode !== 0) {
 		throw new BrokenToolError("git", "it could not list the files");
 	}
-	const deleted = new Set(deletedResult.stdout.split("\0").filter(Boolean));
+	const deleted = new Set(deletedResult.stdout.split("\0").filter(counts));
 	const hash = createHash("sha256").update(stable(settings));
 	for (const path of deleted) hash.update(path).update("\0deleted\0");
 	const presentPaths: string[] = [];

@@ -90,7 +90,7 @@ it("builds a slice whose test was only listed", async () => {
 	const { text, said } = await running(120);
 	expect({ text, said }).toEqual({
 		text: "1 of 1 slices built",
-		said: ["history passed"],
+		said: ["history started", "history passed"],
 	});
 }, 60_000);
 

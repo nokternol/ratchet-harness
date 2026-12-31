@@ -124,7 +124,7 @@ The command tells it. Each `ratchet` command ends by naming the next one, so the
 | `ratchet heard <name> "<their words>"` | Takes your answer from the chat, and removes the question from the window |
 | `ratchet tickets <name>`               | Writes a ticket for each part of an approved plan                         |
 | `ratchet pickup <file>`                | Starts from a ticket, in any copy of the project                          |
-| `ratchet run <name>`                   | Builds the approved plan                                                  |
+| `ratchet run <name>`                   | Builds the approved plan. `--fresh` checks again what passed before       |
 | `ratchet check`                        | Runs the project's checks, once for the same code                         |
 | `ratchet update`                       | Says whether a newer version is out, and how to get it                    |
 | `ratchet models`                       | Asks each model for a short answer                                        |

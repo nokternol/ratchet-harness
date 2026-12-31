@@ -2,6 +2,21 @@
 
 Ratchet is in alpha until 1.0.0, so a new version may ask you to change something. Newest first. What you must do is under "On each computer" and "In each project". `ratchet init` shows both after an update.
 
+## 0.5.0
+
+- **Running a plan again is quick.** `ratchet run` remembers which parts passed. If nothing has changed since, it goes straight to the first part that is not built. Before, it ran all your tests again for each finished part.
+- **After a change, finished parts are checked together** in one run of your tests, not one run each.
+- **You see what it is doing.** It says when a part starts, and which model's try failed and at what.
+- **`ratchet run <name> --fresh`** checks again what passed before. Use it after a change that git does not see, such as to `.env` or `node_modules`.
+
+### On each computer
+
+- Nothing.
+
+### In each project
+
+- Commit the new skill files.
+
 ## 0.4.1
 
 - **No company's agent is favoured.** Codex and Antigravity are now recognised as the planner, as Claude Code was, so a plan goes to the other companies first whichever agent made it. Before, a plan made in Codex could be reviewed by Codex as if it were an outsider.

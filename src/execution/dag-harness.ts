@@ -3,6 +3,8 @@ import { type SliceOutcome, SliceStatus } from "./execution-types.ts";
 
 export const runDagHarness = async (run: {
 	readonly plan: ExecutionPlan;
+	/** Slices that are known to pass, which are not built. */
+	readonly passing?: readonly string[];
 	readonly build: (
 		slice: CompiledSlice,
 		pendingOracles: readonly string[],
@@ -10,7 +12,9 @@ export const runDagHarness = async (run: {
 	readonly onOutcome?: (id: string, outcome: SliceOutcome) => void;
 }): Promise<{ readonly id: string; readonly outcome: SliceOutcome }[]> => {
 	const slices = new Map(run.plan.slices.map((slice) => [slice.id, slice]));
-	const outcomes = new Map<string, SliceOutcome>();
+	const outcomes = new Map<string, SliceOutcome>(
+		run.passing?.map((id) => [id, { status: SliceStatus.alreadyPassing }]),
+	);
 	const report: { id: string; outcome: SliceOutcome }[] = [];
 
 	for (const id of run.plan.execution_order) {
@@ -23,7 +27,8 @@ export const runDagHarness = async (run: {
 				outcomes.get(dependency)?.status !== SliceStatus.alreadyPassing,
 		);
 		const outcome: SliceOutcome =
-			failedDependency === undefined
+			outcomes.get(id) ??
+			(failedDependency === undefined
 				? await run.build(
 						slice,
 						run.plan.execution_order
@@ -40,7 +45,7 @@ export const runDagHarness = async (run: {
 									slices.get(pendingId)?.harness.readonly_oracle_paths ?? [],
 							),
 					)
-				: { status: SliceStatus.skipped, needs: failedDependency };
+				: { status: SliceStatus.skipped, needs: failedDependency });
 
 		outcomes.set(id, outcome);
 		const result = { id, outcome };

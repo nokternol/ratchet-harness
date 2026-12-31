@@ -71,12 +71,13 @@ const withPlan = (
 	for (const line of project ? mismatch(project) : []) say(line);
 	if (command === "next" || command === "approve")
 		return next(target, words || undefined, place, say, hold);
+	if (command === "run" && ["", "--fresh"].includes(words))
+		return run(target, place, say, words !== "");
 	if (words) {
 		if (command === "start") return start(target, words, place);
 		if (command === "heard") return heardInChat(target, words, place, say);
 		return undefined;
 	}
-	if (command === "run") return run(target, place, say);
 	if (command === "tickets") return tickets(target, place);
 	if (command === "pickup") return pickUp(target, place);
 	return undefined;

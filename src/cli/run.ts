@@ -7,7 +7,12 @@ import {
 	type LanguagePack,
 	matchesPath,
 } from "../core/index.ts";
-import { runPlan, type SliceOutcome, SliceStatus } from "../execution/index.ts";
+import {
+	runPlan,
+	type SliceOutcome,
+	SliceStatus,
+	type TryRecord,
+} from "../execution/index.ts";
 import { type GateSetup, toolRunner } from "../gates/index.ts";
 import { lookBack, needsLookBack, openRunLog } from "../look-back/index.ts";
 import {
@@ -20,6 +25,7 @@ import { readPlanFile } from "../planning/index.ts";
 import { closeGaps, testListIn, testWriter } from "../test-writer/index.ts";
 import type { Ending, Place } from "./command-types.ts";
 import { isLanguagePack, loadPack } from "./load-pack.ts";
+import { passStore } from "./pass-store.ts";
 import { isAmended, planFile } from "./plan-place.ts";
 import { testTools } from "./test-tools.ts";
 import { protectedWrites, withLimits } from "./with-limits.ts";
@@ -43,6 +49,19 @@ const namesOf =
 	(models: readonly UserModel[]) =>
 	({ complexity }: CompiledSlice, tier: number): string =>
 		modelsFor(models, complexity)[tier]?.name ?? "unknown";
+
+/** What a failed try came to. What is done next shows in the next line. */
+const describeTry = (
+	slice: CompiledSlice,
+	{ tier, result }: TryRecord,
+	nameOf: (slice: CompiledSlice, tier: number) => string,
+): string => {
+	const why =
+		"error" in result
+			? "gave no answer that could be checked"
+			: `did not pass${result.passed ? "" : `: ${result.packet.stage}`}`;
+	return `${slice.id}: ${nameOf(slice, tier)} ${why}`;
+};
 
 /** Refuses, before any model is asked, a plan that would write what the project protects. */
 const heldBack = (
@@ -96,6 +115,8 @@ export const run = async (
 	planId: string,
 	{ repoRoot, cacheFolder, lockName, timeoutMs, modelList, env }: Place,
 	say: (line: string) => void,
+	/** Whether to check again what passed before. */
+	fresh = false,
 ): Promise<Ending> => {
 	const result = readPlan(repoRoot, planId);
 	if (!result.ok)
@@ -108,7 +129,8 @@ export const run = async (
 		say(
 			`${planFile(planId)} has changed since the owner approved it. This builds what they approved. To have the change approved, run: ratchet next ${planId}`,
 		);
-	const words = readPlanFile(readWords(repoRoot, planId));
+	const approved = readWords(repoRoot, planId);
+	const words = readPlanFile(approved);
 	const tests = testListIn(words.ok ? words.plan : "");
 	if (!tests.ok) return { exitCode: 2, text: tests.problems.join("\n") };
 	const gatesFor = await loadPack(repoRoot);
@@ -179,7 +201,15 @@ export const run = async (
 			),
 		modelsFor: (grade) => modelsFor(models, grade).map(({ client }) => client),
 		triageModel: strongest,
-		onTry: log.keep,
+		passes: passStore({
+			...{ repoRoot, cacheFolder, runTool, plan, fresh },
+			words: approved,
+		}),
+		say,
+		onTry: (slice, record) => {
+			log.keep(slice, record);
+			if (record.next) say(describeTry(slice, record, nameOf));
+		},
 		onOutcome: (id, outcome) => say(`${id} ${describeOutcome(outcome)}`),
 	});
 	const troubled = log.all().filter(({ tries }) => needsLookBack(tries));

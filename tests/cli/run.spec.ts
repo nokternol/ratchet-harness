@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { run } from "../../src/cli/run.ts";
@@ -70,8 +70,8 @@ const setUp = async ({
 		modelList: join(home, "models.json"),
 		env: {},
 	};
-	const running = (name = "accounts") =>
-		run(name, place, (line) => said.push(line));
+	const running = (name = "accounts", fresh = false) =>
+		run(name, place, (line) => said.push(line), fresh);
 	return { repoRoot, home, asked, said, running };
 };
 
@@ -114,7 +114,7 @@ it("says how each slice ended, as it ends", async () => {
 		}),
 	});
 	await running();
-	expect(said.slice(0, 2)).toEqual([
+	expect(said.filter((line) => /stopped|skipped/.test(line))).toEqual([
 		expect.stringMatching(/^login stopped: ./),
 		"logout skipped: it needs login",
 	]);
@@ -123,7 +123,7 @@ it("says how each slice ended, as it ends", async () => {
 it("says that a slice passed", async () => {
 	const { running, said } = await setUp();
 	await running();
-	expect(said).toEqual(["login passed"]);
+	expect(said).toEqual(["login started", "login passed"]);
 });
 
 it("says that a slice was built already", async () => {
@@ -212,4 +212,96 @@ it("builds a slice though its log cannot be kept", async () => {
 	const { running, home } = await setUp();
 	putFile(home, "runs", "in the way");
 	expect((await running()).exitCode).toBe(0);
+});
+
+it("says which model's try failed, and at what", async () => {
+	const { running, said } = await setUp({ writes: "goodbye" });
+	await running();
+	expect(said).toContain("login: home did not pass: test");
+});
+
+/** The same project, with a note in checks.txt of the tests that each run of the tests was asked for. */
+const COUNTED = CONFIG.replace(
+	"import { existsSync, readFileSync }",
+	"import { appendFileSync, existsSync, readFileSync }",
+).replace(
+	"const failed = oracles",
+	'appendFileSync(join(root, "node_modules/checks.txt"), oracles.join(" ") + "\\n");\n\tconst failed = oracles',
+);
+
+/** Two slices that are built, and one that never can be. */
+const setUpBuilt = async () => {
+	const ids = ["login", "logout", "stuck"];
+	const project = await setUp({
+		config: COUNTED,
+		plan: aPlan({
+			slices: ids.map((id) => aSlice({ id })),
+		}),
+	});
+	const { repoRoot, running, said } = project;
+	putFile(repoRoot, ".gitignore", "node_modules\n");
+	putFile(repoRoot, "node_modules/checks.txt", "");
+	putFile(repoRoot, "src/login.ts", "hello");
+	putFile(repoRoot, "src/logout.ts", "hello");
+	const again = async (fresh = false) => {
+		putFile(repoRoot, "node_modules/checks.txt", "");
+		said.length = 0;
+		await running("accounts", fresh);
+		const checks = readFileSync(
+			join(repoRoot, "node_modules/checks.txt"),
+			"utf8",
+		);
+		const ofBuilt = checks
+			.split("\n")
+			.filter((line) => /login|logout/.test(line));
+		return { ofBuilt, passes: said.filter((line) => /passes/.test(line)) };
+	};
+	return { ...project, again };
+};
+const both = ["login passes already", "logout passes already"];
+const together = "tests/login.spec.ts tests/logout.spec.ts";
+
+it("checks what is built already together, once it has left out what is not", async () => {
+	const { again } = await setUpBuilt();
+	expect(await again()).toEqual({
+		ofBuilt: [`${together} tests/stuck.spec.ts`, together],
+		passes: both,
+	});
+});
+
+it("checks nothing that passed before when nothing has changed, though a slice stopped since", async () => {
+	const { again } = await setUpBuilt();
+	await again();
+	expect(await again()).toEqual({ ofBuilt: [], passes: both });
+});
+
+it("does not mind that the tests of a slice that is not built are gone", async () => {
+	const { again, repoRoot } = await setUpBuilt();
+	await again();
+	rmSync(join(repoRoot, "tests/stuck.spec.ts"));
+	expect((await again()).ofBuilt).toEqual([]);
+});
+
+it.each([
+	["a file of a built slice", "src/login.ts", "hello again"],
+	["a file that no slice names", "src/other.ts", "new"],
+	["a test of a built slice", "tests/login.spec.ts", "say hello twice"],
+])("checks again after a change to %s", async (_, path, text) => {
+	const { again, repoRoot } = await setUpBuilt();
+	await again();
+	putFile(repoRoot, path, text);
+	expect((await again()).ofBuilt).not.toEqual([]);
+});
+
+it("finds what a change has broken", async () => {
+	const { again, repoRoot } = await setUpBuilt();
+	await again();
+	putFile(repoRoot, "src/logout.ts", "broken");
+	expect((await again()).passes).toEqual(["login passes already"]);
+});
+
+it("checks again when told to start afresh", async () => {
+	const { again } = await setUpBuilt();
+	await again();
+	expect((await again(true)).ofBuilt).not.toEqual([]);
 });

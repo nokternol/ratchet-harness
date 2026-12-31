@@ -25,6 +25,9 @@ The need is the owner's. The means below were chosen while planning.
 - **A test that changes its answer on the same code is named as unreliable,** and goes to the owner. It is never sent to the model.
 - **Agents outside the harness use the same way in:** `ratchet check`. It takes the same lock and gives the same saved results.
 
+- **A build remembers what passed.** The last check of a slice runs every earlier slice's tests too. So one key, renewed as each slice passes, covers them all. It holds the approved plan as well, and leaves out the tests of slices that are not built, as those come and go. A slice is carried forward only if the later check ran every whole-project check that it asks for.
+- **With no such pass, what looks built is checked together.** Those that a failure names are left out, up to three times. Then each is checked alone, as before.
+
 ## What follows
 
 - Good: a failure a model sees was caused by its code.

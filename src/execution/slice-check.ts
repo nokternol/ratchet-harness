@@ -17,6 +17,7 @@ export const sliceCheck =
 		slice,
 		pendingOracles,
 		lockName,
+		note = (whole) => whole(),
 	}: {
 		readonly packFor: GatesFor;
 		readonly runTool: RunTool;
@@ -24,6 +25,8 @@ export const sliceCheck =
 		readonly slice: CompiledSlice;
 		readonly pendingOracles: readonly string[];
 		readonly lockName: string;
+		/** Told of the check of the whole project, which it runs. */
+		readonly note?: (whole: () => Promise<GateResult>) => Promise<GateResult>;
 	}): ((changes: readonly FileChange[]) => Promise<GateResult>) =>
 	async (changes) => {
 		const harness = slice.harness;
@@ -56,5 +59,5 @@ export const sliceCheck =
 			);
 			if (!result.passed) return result;
 		}
-		return check({ kind: "all" }, harness.gates);
+		return note(() => check({ kind: "all" }, harness.gates));
 	};

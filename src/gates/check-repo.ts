@@ -10,6 +10,13 @@ import { savedResults } from "./saved-results.ts";
 import { toolRunner } from "./tool-runner.ts";
 import { withLock } from "./with-lock.ts";
 
+/** How the project says it is checked. It may keep these files out of git, which a key would then not see. */
+export const configText = (repoRoot: string): string[] =>
+	CONFIG_FILES.map((file) => {
+		const path = join(repoRoot, file);
+		return existsSync(path) ? readFileSync(path, "utf8") : "";
+	});
+
 /** Checks a whole repo, unless the very same code was checked before. */
 export const checkRepo = async ({
 	packFor,
@@ -42,11 +49,7 @@ export const checkRepo = async ({
 			keyOf: () =>
 				projectKey(runTool, repoRoot, {
 					gates: wanted,
-					/** A project may keep these out of git, which the key would then not see. */
-					settings: CONFIG_FILES.map((file) => {
-						const path = join(repoRoot, file);
-						return existsSync(path) ? readFileSync(path, "utf8") : "";
-					}),
+					settings: configText(repoRoot),
 				}),
 			results: savedResults(cacheFolder),
 			fresh,

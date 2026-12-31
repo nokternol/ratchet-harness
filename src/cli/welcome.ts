@@ -26,6 +26,6 @@ export const welcome = (repoRoot: string): string => {
 		"",
 		"Do what each command prints, then run the command it names. Only the owner approves, in the window that opens.",
 		"",
-		"Also: ratchet run <name> | tickets <name> | pickup <file> | check [--fresh] | models | update | window <command>",
+		"Also: ratchet run <name> [--fresh] | tickets <name> | pickup <file> | check [--fresh] | models | update | window <command>",
 	].join("\n");
 };

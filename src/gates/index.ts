@@ -2,7 +2,7 @@
 
 /** What a language pack needs to turn a tool's report into a result. */
 export { BrokenToolError, TimedOutError } from "./broken-tool.ts";
-export { checkRepo } from "./check-repo.ts";
+export { checkRepo, configText } from "./check-repo.ts";
 export {
 	type Command,
 	CommandSchema,
@@ -13,6 +13,7 @@ export { type FoundLine, findLines } from "./find-lines.ts";
 export { formatMinimalFixTask } from "./fix-task.ts";
 export { gateResult } from "./gate-result.ts";
 export * from "./gate-types.ts";
+export { projectKey } from "./project-key.ts";
 export { readReport } from "./read-report.ts";
 export { repoFiles } from "./repo-files.ts";
 export { runChecks } from "./run-checks.ts";
