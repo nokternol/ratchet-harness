@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PlanIdSchema, readWords } from "../compiler/index.ts";
+import { compileSlices, PlanIdSchema, readWords } from "../compiler/index.ts";
+import { isOffLimits } from "../core/index.ts";
 import { SliceSandbox } from "../execution/index.ts";
-import { repoFiles, toolRunner } from "../gates/index.ts";
+import { findLines, repoFiles, toolRunner } from "../gates/index.ts";
 import { readPlace, tellWindow } from "../hitl/index.ts";
 import { userModels } from "../models/index.ts";
 import {
@@ -53,9 +54,23 @@ interface Step {
 const done = (text: string): Ending => ({ exitCode: 0, text });
 const refused = (text: string): Ending => ({ exitCode: 2, text });
 
-const keep = (step: Step, changes: Partial<Draft>): void => {
-	step.draft = { ...step.draft, ...changes };
-	saveDraft(step.place.repoRoot, step.name, step.draft);
+/** Changes what is on disk now, because the owner may have answered in the chat while this command waited. */
+const keep = (
+	step: Step,
+	change: Partial<Draft> | ((draft: Draft) => Partial<Draft>),
+): void => {
+	const { repoRoot } = step.place;
+	const saved = readDraft(repoRoot, step.name);
+	const now = saved.review ? saved : step.draft;
+	const changes = typeof change === "function" ? change(now) : change;
+	step.draft = { ...now, ...changes };
+	saveDraft(repoRoot, step.name, step.draft);
+};
+
+/** The draft as it is on disk now. */
+const refresh = (step: Step): Draft => {
+	keep(step, {});
+	return step.draft;
 };
 
 /** How far the plan has come. One that was cut, and mended since, starts from what was approved. */
@@ -147,11 +162,15 @@ const review = async (
 		oracles: [],
 		oneWayDoors: [],
 	});
+	const runTool = toolRunner(timeoutMs);
 	const findings = await reviewPlan({
 		model: reviewer.client,
 		ask,
 		plan,
-		repoFiles: await repoFiles(toolRunner(timeoutMs), repoRoot),
+		repoFiles: (await repoFiles(runTool, repoRoot)).filter(
+			(path) => !isOffLimits(path),
+		),
+		find: (words) => findLines(runTool, repoRoot, words),
 		read: (path) => {
 			const file = sandbox.read(path);
 			return file.ok ? file.text : undefined;
@@ -170,7 +189,7 @@ const afterReview = ({ name, draft }: Step): Ending => {
 				: `No model from another company is listed, so nobody else has reviewed this plan. Tell the owner that. Attack it yourself, and mend what you find:\n\n${REVIEW_PROMPT}`,
 			`Then find what only the owner can settle.\n\n${DECISION_GUIDANCE}`,
 			DECISIONS_FORM,
-			`Then run, in the background: ratchet next ${name}\nA window opens for the owner. The command ends when they have said something.`,
+			`Then run, in the background: ratchet next ${name}\nA window opens for the owner. The command ends when they have said something. They may answer you in this chat instead. Then run: ratchet heard ${name} "<their exact words>"`,
 		].join("\n\n"),
 	);
 };
@@ -182,19 +201,22 @@ const answerThem = ({ name, draft }: Step): Ending => {
 	);
 };
 
+/** Notes what the owner said. Words that nobody has answered yet are kept with it. */
 const heard = (step: Step, title: string, text: string): Ending => {
-	const { talk } = step.draft;
-	keep(step, {
+	keep(step, ({ talk, owed }) => ({
 		steered: true,
-		owed: { title, text },
+		owed: {
+			title,
+			text: owed ? `About "${owed.title}": ${owed.text}\n\n${text}` : text,
+		},
 		talk: [...talk, { title, from: "owner", text }],
-	});
+	}));
 	return answerThem(step);
 };
 
 const windowGone = ({ name }: Step): Ending => ({
 	exitCode: 1,
-	text: `The window was closed, or another command took its place. Nothing more was agreed. Tell the owner, and when they are ready run: ratchet next ${name}`,
+	text: `The window was closed, or another command took its place. Nothing more was agreed. If you have just run ratchet heard ${name}, do what that printed. If not, tell the owner, and when they are ready run: ratchet next ${name}`,
 });
 
 /** Looks once for what the owner's answers broke. Gives nothing when all is well. */
@@ -210,6 +232,8 @@ const reviewChanges = async (step: Step): Promise<Ending | undefined> => {
 		said: said.join("\n") || "Nothing. The plan was mended after it was cut.",
 	};
 	const found = await review(step, change);
+	/** They spoke in the chat while the review ran, so it is out of date. */
+	if (refresh(step).owed) return answerThem(step);
 	keep(step, { settled: plan, steered: false });
 	if (!found || isSound(found.findings)) return undefined;
 	return done(
@@ -217,7 +241,29 @@ const reviewChanges = async (step: Step): Promise<Ending | undefined> => {
 	);
 };
 
-const lastWords = ({ plan, tests }: Step, agreed: number): string => {
+/** What a part from a ticket will be held to. Someone may have changed the ticket, and only this shows it. */
+const fromTicket = ({ draft, words }: Step): string[] => {
+	const { brought } = draft;
+	if (!brought) return [];
+	const from = "It came from a ticket, which others may have changed.";
+	if (brought.words !== words)
+		return [`${from} Your agent has updated it for today's code.`];
+	const cut = compileSlices([brought.slice]);
+	const [part] = cut.ok ? cut.value.slices : [];
+	if (!part) return [from];
+	const { signals, harness } = part;
+	return [
+		from,
+		`The ticket says it may change ${harness.allowed_write_globs.join(", ")}. ${
+			signals.harm_past_checks
+				? `It says the harm if the checks miss something is: ${signals.harm_past_checks}`
+				: "It says little harm would come of a fault that the checks miss, so the cheapest models build it."
+		}`,
+	];
+};
+
+const lastWords = (step: Step, agreed: number): string => {
+	const { plan, tests } = step;
 	const files = [...tests.files.values()];
 	const count = files.reduce((sum, file) => sum + file.tests.length, 0);
 	const writes = new Set(files.flatMap(({ judges }) => judges));
@@ -225,6 +271,7 @@ const lastWords = ({ plan, tests }: Step, agreed: number): string => {
 		agreed > 0
 			? "You have agreed every decision in it."
 			: "Your agent found nothing in it that you need to decide. Reply if you think otherwise.",
+		...fromTicket(step),
 		count > 0
 			? `Cheap models will write ${count} tests, then the code to pass them, in ${[...writes].join(", ")}.`
 			: `The tests are there already. The whole plan is ${plan.split("\n").length} lines.`,
@@ -241,11 +288,16 @@ type Ask = (
 const unlessAgreed = async (
 	step: Step,
 	title: string,
-	asked: Promise<OwnerSays>,
+	ask: () => Promise<OwnerSays>,
 ): Promise<Ending | undefined> => {
-	const answer = await asked;
+	if (refresh(step).owed) return answerThem(step);
+	const inView = step.draft.talk.length;
+	const answer = await ask();
 	if (answer.kind === "gone") return windowGone(step);
-	keep(step, { seen: step.draft.talk.length });
+	/** They spoke in the chat before the question was up, so their click may not have meant all of it. */
+	const { owed } = refresh(step);
+	if (owed && answer.kind === "agreed") return answerThem(step);
+	keep(step, { seen: inView });
 	return answer.kind === "said" ? heard(step, title, answer.text) : undefined;
 };
 
@@ -257,9 +309,11 @@ const agreeEach = async (
 	for (const [index, decision] of decisions.entries()) {
 		if (step.draft.agreed.includes(decision.mark)) continue;
 		const { title, mark } = decision;
-		const other = await unlessAgreed(step, title, ask(decision, index + 1));
+		const other = await unlessAgreed(step, title, () =>
+			ask(decision, index + 1),
+		);
 		if (other) return other;
-		keep(step, { agreed: [...step.draft.agreed, mark] });
+		keep(step, ({ agreed }) => ({ agreed: [...agreed, mark] }));
 	}
 	return undefined;
 };
@@ -271,7 +325,7 @@ const agreeWhole = async (
 ): Promise<Ending | undefined> => {
 	const file = planFile(step.name);
 	const whole = { title: BUILD, text: lastWords(step, agreed), shows: [file] };
-	const other = await unlessAgreed(step, BUILD, ask(whole, agreed + 1));
+	const other = await unlessAgreed(step, BUILD, () => ask(whole, agreed + 1));
 	if (other) return other;
 	const now = readFileSync(join(step.place.repoRoot, file), "utf8");
 	if (now === step.words) return undefined;
@@ -341,23 +395,22 @@ const answered = (
 	step: Step,
 	answer: string | undefined,
 ): Ending | undefined => {
-	const { owed, ...rest } = step.draft;
+	const { owed } = step.draft;
 	if (!owed)
 		return answer
 			? refused("The owner has said nothing that waits for an answer")
 			: undefined;
 	if (!answer) return answerThem(step);
-	step.draft = rest;
 	const said = { title: owed.title, from: "agent", text: answer } as const;
-	keep(step, { talk: [...rest.talk, said] });
+	keep(step, ({ talk }) => ({ owed: undefined, talk: [...talk, said] }));
 	return undefined;
 };
 
 /** Drops an approval that was for other words. */
 const isApproved = (step: Step): boolean => {
-	const { approved, ...rest } = step.draft;
+	const { approved } = step.draft;
 	if (approved === step.words) return true;
-	step.draft = rest;
+	if (approved !== undefined) keep(step, { approved: undefined });
 	return false;
 };
 
@@ -383,6 +436,44 @@ const afterReading = async (
 		return discuss(step, listed.decisions, hold);
 	}
 	return afterReview(step);
+};
+
+/** Takes what the owner said in the chat, as if they had typed it in the window. It is never an agreement: only their own click is. */
+export const heardInChat = async (
+	target: string,
+	text: string,
+	place: Place,
+	say: Step["say"],
+): Promise<Ending> => {
+	const name = planName(target);
+	/** Their words come off the window first, so that nothing they click there can cross them. */
+	const taken = await tellWindow(windowSocket(place), [
+		"withdraw",
+		name,
+		"You answered in the chat. Your agent has it.",
+	]);
+	const read = readStep(name, place, say);
+	if (!read.ok) return read.ending;
+	const { step, decisions } = read;
+	if (!step.draft.review || decisions === undefined)
+		return refused(
+			`Nothing in ${name} waits for the owner yet. Put what they said into ${planFile(name)}, then run: ratchet next ${name}`,
+		);
+	if (step.draft.approved === step.words)
+		return refused(
+			`The owner has approved ${name} already, and it is being made ready, so this was not noted. If it changes the plan, wait for that to end, mend ${planFile(name)}, then run: ratchet next ${name}`,
+		);
+	const listed = readDecisions(decisions);
+	const open = listed.ok
+		? listed.decisions.find(({ mark }) => !step.draft.agreed.includes(mark))
+		: undefined;
+	const title = (taken?.ok && taken.text) || open?.title || BUILD;
+	if (step.draft.settled === undefined) keep(step, { settled: step.plan });
+	const ending = heard(step, title, text);
+	return {
+		...ending,
+		text: `${ending.text}\nIf they simply agreed, say in that answer that the Agree button in the window is what records it.`,
+	};
 };
 
 /** Does the one next step of a plan, or tells the agent to do it. Everything is worked out from files, so any session can carry on. */

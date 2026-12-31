@@ -23,6 +23,7 @@ export const toolRunner =
 				child.pid === undefined ? () => {} : trackGroup(child.pid);
 			let stdout = "";
 			let stopped = false;
+			let isFull = false;
 			const timeout = setTimeout(() => {
 				stopped = true;
 				if (child.pid) {
@@ -36,7 +37,10 @@ export const toolRunner =
 			for (const stream of [child.stdout, child.stderr]) {
 				stream?.setEncoding("utf8");
 				stream?.on("data", (chunk: string) => {
+					if (isFull) return;
 					stdout += chunk;
+					isFull = stdout.length >= (command.mostOutput ?? Infinity);
+					if (isFull && child.pid) process.kill(-child.pid, "SIGKILL");
 				});
 			}
 			child.on("error", (error) => {
@@ -52,7 +56,8 @@ export const toolRunner =
 			child.on("close", (exitCode, signal) => {
 				clearTimeout(timeout);
 				untrack();
-				if (stopped) {
+				if (isFull) resolve({ exitCode: 0, stdout });
+				else if (stopped) {
 					reject(
 						new TimedOutError(
 							command.tool,

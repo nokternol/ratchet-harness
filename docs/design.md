@@ -100,7 +100,10 @@ graph LR
 
 ### Sign-off
 
-- Only the Agree button approves. A reply, a key press, a closed window or a lost connection never does.
+- Only the Agree button approves. A reply, a key press, an answer in the chat, a closed window or a lost connection never does.
+- The owner can follow a name through the code, or answer in the chat instead ([ADR 25](adr/0025-follow-code-and-answer-anywhere.md)).
+- An approved plan can be saved as tickets and built later from any copy of the project ([ADR 24](adr/0024-a-part-can-wait-as-a-ticket.md)). A ticket is reviewed and approved again.
+- The outside reviewer has no tools. It asks for files and searches by name, and the harness fetches them, never from a file that git ignores.
 - A reply stops the walk until the agent has answered it.
 - The server accepts one client, with a one-time secret in the address and a matching origin.
 - Each answer names the decision that was in view, so a late or repeated one cannot approve the next.

@@ -1,0 +1,24 @@
+{
+	"checks": {
+		"build": { "run": ["python3", "-m", "compileall", "-q", "shop"] },
+		"lint": false,
+		"test": {
+			"run": ["python3", "-m", "unittest"],
+			"runOne": ["python3", "-m", "unittest", "{file}"]
+		},
+		"licences": {
+			"run": ["./scripts/check-licences"],
+			"failure": "^(?<file>[^:]+):(?<line>\\d+): (?<message>.+)$"
+		}
+	},
+	"protects": ["scripts/**"],
+	"advice": [
+		{
+			"check": "lint",
+			"contains": "no-any",
+			"say": "Use unknown, then narrow it."
+		}
+	],
+	"tries": { "T1": 5 },
+	"mutationScore": { "T3": 80 }
+}

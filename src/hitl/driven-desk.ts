@@ -1,4 +1,4 @@
-import type { RunTool } from "../gates/index.ts";
+import { findLines, type RunTool } from "../gates/index.ts";
 import { drive } from "./drive.ts";
 import { listenToDriver, refuseSecondWindow } from "./driver-line.ts";
 import type { DeskRequest, OpenDesk } from "./hitl-types.ts";
@@ -17,11 +17,15 @@ export const drivenDesk = async ({
 	...request
 }: DrivenDeskRequest): Promise<OpenDesk> => {
 	await refuseSecondWindow(socketPath);
-	const desk = await openDesk(request);
+	const { repoRoot } = request;
+	const desk = await openDesk({
+		find: (name) => findLines(runTool, repoRoot, name, { wholeWord: true }),
+		...request,
+	});
 	try {
 		const line = await listenToDriver(
 			socketPath,
-			drive({ repoRoot: request.repoRoot, runTool, desk }),
+			drive({ repoRoot, runTool, desk }),
 		);
 		void desk.gone.then(line.close);
 	} catch (error) {

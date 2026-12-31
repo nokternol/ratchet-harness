@@ -216,3 +216,34 @@ it("lets go of a driver that never asks for anything", async () => {
 	await desk.shut();
 	await expect(letGo).resolves.toBe(false);
 });
+
+it("takes a question off the window for its own plan only", async () => {
+	const { tell, window } = await driving();
+	const waiting = tell(...asked, "1/1", "a");
+	await window.isAsked(1);
+	expect(await tell("withdraw", "b", "Heard")).toEqual({ ok: true, text: "" });
+	expect(await tell("withdraw", "a", "Heard")).toEqual({
+		ok: true,
+		text: "Limit",
+	});
+	expect(await waiting).toEqual({ ok: true, text: "replaced" });
+	window.says({ type: "DECIDE", action: "approve" });
+	expect((await window.hears(3)).at(-1)).toEqual({
+		type: "WITHDRAW",
+		text: "Heard",
+	});
+});
+
+it("finds a name for the owner, and opens a place at its line", async () => {
+	const { window } = await driving();
+	window.says({ type: "FIND_NAME", name: "two" });
+	expect((await window.hears(2))[1]).toEqual({
+		...{ type: "SHOW_NAME", name: "two", more: 0 },
+		places: [{ path: "src/a.ts", line: 2, text: "two", declares: false }],
+	});
+	window.says({ type: "REQUEST_FILE", path: "src/a.ts", line: 2 });
+	expect((await window.hears(3))[2]).toMatchObject({
+		highlight: { fromLine: 2, toLine: 2 },
+		asked: true,
+	});
+});

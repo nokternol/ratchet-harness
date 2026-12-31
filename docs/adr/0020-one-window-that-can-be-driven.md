@@ -38,4 +38,4 @@ One window stays open for a project. Whoever is showing the decisions, a person 
 
 ## Since then
 
-[ADR 22](0022-the-command-teaches-the-agent.md) settles what this left open: how a driver shares what matters and discusses it. Following code from inside the window, such as to where a name is declared, is still not built.
+[ADR 22](0022-the-command-teaches-the-agent.md) settles what this left open: how a driver shares what matters and discusses it. [ADR 25](0025-follow-code-and-answer-anywhere.md) lets the owner follow code from inside the window, and answer in the chat.

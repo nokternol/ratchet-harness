@@ -6,6 +6,8 @@ Say what you want built. Your agent plans it, you settle the few things only you
 - **You pay less.** Your strong model plans. The cheapest model on your list that is able to writes the tests and the code. A stronger one steps in only when it gets stuck.
 - **Nothing is taken on trust.** Every try must pass the plan's tests and your project's own checks.
 
+**This is alpha.** It works, but commands and settings may still change before 1.0.0.
+
 Built for Claude Code. It runs on Linux and works with any language: you say how your project is built and tested. TypeScript projects need no set-up.
 
 ## Install
@@ -19,15 +21,10 @@ Built for Claude Code. It runs on Linux and works with any language: you say how
 ### Steps, for you or your agent
 
 1. Check what is needed: Linux, git, and Node 26 or later (`node --version`). If Node is older, ask the owner how they want it updated.
-2. Get the harness, build it and install the command. Do this outside the project. Leave the folder afterwards, and delete it if you like: the command does not need it.
+2. Install the command. This gets the newest release, ready built:
 
    ```sh
-   git clone https://github.com/nokternol/ratchet-harness ratchet-harness
-   cd ratchet-harness
-   npm ci
-   npm run build
-   npm pack
-   npm install --global ./ratchet-harness-*.tgz
+   npm install --global https://github.com/nokternol/ratchet-harness/releases/latest/download/ratchet-harness.tgz
    ```
 
 3. Check that it works: `ratchet` prints what to do first.
@@ -37,7 +34,29 @@ Built for Claude Code. It runs on Linux and works with any language: you say how
 
 **If you are the agent:** ask the owner before you install a tool, change their Node, or list a model that costs money. Only they know which models they pay for. Never write a key in a file. When you finish, tell them what you added and what to type next.
 
-To update, do step 2 again. To remove it, run `npm uninstall --global ratchet-harness`, and delete `.claude/skills/ratchet` and `.agents/skills/ratchet` from the project.
+To remove it, run `npm uninstall --global ratchet-harness`, and delete `.claude/skills/ratchet` and `.agents/skills/ratchet` from the project.
+
+## Update
+
+Open Claude Code in a project that uses it, and say:
+
+> Update ratchet for this project: https://github.com/nokternol/ratchet-harness
+
+Or follow the same steps. They work from any version:
+
+1. Let any build or open decision window finish, in every project.
+2. Run the install command above again. All the guidance your agent follows is inside the command, so this updates that too.
+3. In each project, run `ratchet init`. It updates the skill files, says what is new since the version the project was set up with, and lists what to change.
+4. Commit the skill files, so that the rest of the team gets them. Then start a new Claude Code session.
+
+| What                                   | What an update does to it                                                                                                          |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Skill files in the project             | Replaced, unless someone changed them. Then the agent shows you what is new, and you merge it                                      |
+| Your model list                        | Never changed. `ratchet init` says if it no longer works, and `ratchet models` finds a model that has been retired                 |
+| `ratchet.json` and `ratchet.config.ts` | Never changed. `ratchet init` finds advice for a check that is gone, files that are not there, and checks whose program is missing |
+| Plans in progress                      | Kept                                                                                                                               |
+
+From 0.2.0, `ratchet update` says whether there is a newer version, and every command warns when a project was set up with another one. During alpha, a new version may need you to change a setting. If so, [CHANGELOG.md](CHANGELOG.md) says what to do, and `ratchet init` shows it.
 
 ## Use
 
@@ -47,14 +66,14 @@ Start a new Claude Code session and type:
 /ratchet Let me add up lengths of time like 1h30m from the command line
 ```
 
-| Step       | Who                     | What happens                                                                                                                         |
-| ---------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| 1. Plan    | Your agent              | Works out what you need, and writes one file: `plans/<name>.md`                                                                      |
-| 2. Attack  | Another company's model | Looks for how the plan could pass its tests and still fail you                                                                       |
-| 3. Decide  | **You**                 | A window shows each decision. Agree, or reply with a question or a change                                                            |
-| 4. Approve | **You**                 | Agree the plan as a whole. It is then fixed, and cut into parts Your agent then writes a decision record, if the choice deserves one |
-| 5. Build   | Cheap models            | Write the tests, then the code. The checks judge every try                                                                           |
-| 6. Look    | **You**                 | Try it, then commit it. The harness never commits, merges or pushes                                                                  |
+| Step       | Who                     | What happens                                                                                                                     |
+| ---------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Plan    | Your agent              | Works out what you need, and writes one file: `plans/<name>.md`                                                                  |
+| 2. Attack  | Another company's model | Looks for how the plan could pass its tests and still fail you                                                                   |
+| 3. Decide  | **You**                 | A window shows each decision and its code. Agree, or reply with a question or a change                                           |
+| 4. Approve | **You**                 | Agree the plan as a whole. It is then fixed, and cut into parts. Your agent writes a decision record, if the choice deserves one |
+| 5. Build   | Cheap models            | Write the tests, then the code. The checks judge every try. Or save the parts as tickets for later                               |
+| 6. Look    | **You**                 | Try it, then commit it. The harness never commits, merges or pushes                                                              |
 
 Small edits skip all this. Just ask for them.
 
@@ -64,23 +83,46 @@ The agent mends the plan file and runs `ratchet next <name>` again. Another mode
 
 ### When you decide
 
-- **Reply with anything.** Ask why, disagree, or say the question is wrong. Talk never counts as a yes: only the Agree button does.
+- **Follow the code.** Click any name, or type it in the Find box, to see where it is declared and what uses it. Back returns you to where you were.
+- **Answer where you like.** Reply in the window, or just tell your agent in the chat. Only the Agree button agrees.
+- **Reply with anything.** Ask why, disagree, or say the question is wrong. Talk never counts as a yes.
 - **If you change your mind,** the agent first checks what that breaks and tells you. It then changes only those parts. What you agreed stays agreed unless its words change.
 - **If the agent has gone quiet,** tell it to carry on. Nothing is lost if a session ends: any new session can pick the plan up.
+
+### Save the work as tickets
+
+Once you have approved a plan, you can put its parts in your tracker and build them later. Tell your agent:
+
+> Make tickets for this plan
+
+It asks which tracker you use and who can read it, then makes one ticket for each part with its own tools. The harness itself posts nothing. Each ticket has:
+
+- **A page for people:** what they get, how to tell it is done, what must be built first, and what you agreed.
+- **A file for the harness,** attached or pasted in. Anyone can also build the part by hand from the page.
+
+To build one, in any copy of the project, save that file or the ticket's text and tell your agent:
+
+> Pick up this ticket: `<file>`
+
+A fresh session checks it against the code as it is now, another model reviews it, and you approve it before anything is built. A part that is still right is not planned or cut again.
 
 ## How the agent knows what to do
 
 The command tells it. Each `ratchet` command ends by naming the next one, so there is nothing to learn and no long instructions in every session.
 
-| Command                               | What it does                                            |
-| ------------------------------------- | ------------------------------------------------------- |
-| `ratchet`                             | Says what to do first, and which plans are in progress  |
-| `ratchet init`                        | Leads the agent through models, tools and settings      |
-| `ratchet start <name> "<your words>"` | Makes the plan file, and says how to plan               |
-| `ratchet next <name>`                 | Does the next step: check, review, decide, approve, cut |
-| `ratchet run <name>`                  | Builds the approved plan                                |
-| `ratchet check`                       | Runs the project's checks, once for the same code       |
-| `ratchet models`                      | Asks each model for a short answer                      |
+| Command                                | What it does                                                              |
+| -------------------------------------- | ------------------------------------------------------------------------- |
+| `ratchet`                              | Says what to do first, and which plans are in progress                    |
+| `ratchet init`                         | Leads the agent through models, tools and settings                        |
+| `ratchet start <name> "<your words>"`  | Makes the plan file, and says how to plan                                 |
+| `ratchet next <name>`                  | Does the next step: check, review, decide, approve, cut                   |
+| `ratchet heard <name> "<their words>"` | Takes your answer from the chat, and removes the question from the window |
+| `ratchet tickets <name>`               | Writes a ticket for each part of an approved plan                         |
+| `ratchet pickup <file>`                | Starts from a ticket, in any copy of the project                          |
+| `ratchet run <name>`                   | Builds the approved plan                                                  |
+| `ratchet check`                        | Runs the project's checks, once for the same code                         |
+| `ratchet update`                       | Says whether a newer version is out, and how to get it                    |
+| `ratchet models`                       | Asks each model for a short answer                                        |
 
 `ratchet next` and `ratchet run` wait for you or for models, so the agent runs them in the background.
 
@@ -101,6 +143,8 @@ Codex and Antigravity find the same skill file, but the whole path has only been
 - `starts` is the hardest work it may begin. `T1` is one plain file, `T2` is several files or outside services, and `T3` could do lasting harm.
 - Keys never go in the file. `key_env` names the variable that holds one.
 - List a second company if you can, so that someone else reviews your plans.
+
+**To have another company review your plans:** sign in to its command, `codex` or `agy`, and list it with `"starts": "T3"`. You need no MCP server or bridge. The harness starts the command itself, with its tools switched off. It tells the reviewer what it may look at and fetches each file or search it asks for. So every reviewer can check the plan against your code, and none can change anything.
 
 Keep this file on your own computer. It says what you have, so it never belongs in a project.
 
@@ -157,7 +201,7 @@ The harness ships with no advice for any model or language. You add what your ow
 
 ## What leaves your machine
 
-The reviewer is sent your request, the plan, the names of the project's files, and the text of the files that the plan names, and of the build files at the project's root. If you change the plan by replying, it is also sent what you and the agent said in the window. The builders are sent the files they work on. A file that git ignores is never sent to the reviewer.
+The reviewer is sent your request, the plan, the names of the project's files, and the text of the files that the plan names, and of the build files at the project's root. To check a finding, it may ask for any other file, or for the lines that hold a word. If you change the plan by replying, it is also sent what you and the agent said about it. The builders are sent the files they work on. A file that git ignores is never sent to the reviewer. `ratchet update` asks GitHub for the newest version, and sends nothing about you or the project.
 
 ## Limits
 
@@ -165,15 +209,13 @@ The reviewer is sent your request, the plan, the names of the project's files, a
 - **Approval is a safeguard, not a lock.** Agents are never given a way to approve. But a program with your full access to this computer could forge the files.
 - **The agent chooses what to ask you.** If it misses a choice, the last screen still shows you the whole plan.
 - **The window needs a browser on this computer.** There is no way to approve over a remote connection yet.
-- **You cannot follow code in the window yet,** such as jumping to where something is declared. The Open editor button takes you to the line.
-
-## Not built yet
-
-Saving the parts of an approved plan as tickets, to build later. People would read a plain task. The harness would build from the file attached to it, once a fresh session has checked it against the code as it is by then.
+- **Finding a name is a text search.** It works in any language, but "Looks declared here" is a good guess, not a certainty. Two things with the same name are listed together.
+- **Tickets are not kept in step.** The harness never reads or changes your tracker. If you change a plan, make its tickets again.
+- **It has not been tried on Mac or Windows.**
 
 ## Working on Ratchet itself
 
-`npm run check` runs every check. `npm run smoke` installs the package in an empty folder and takes a plan through it: run it before a release. [docs/design.md](docs/design.md) says how it works, and `docs/adr` says why.
+`npm run check` runs every check. `npm run smoke` installs the package in an empty folder and takes a plan through it: run it before a release. To release, set the version in `package.json`, add it to `CHANGELOG.md`, run both, then `npm run release`. [docs/design.md](docs/design.md) says how it works, and `docs/adr` says why.
 
 ## Licence
 

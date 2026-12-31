@@ -1,6 +1,11 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { cutPlan, describeProblem, writePlan } from "../compiler/index.ts";
+import {
+	adoptSlices,
+	cutPlan,
+	describeProblem,
+	writePlan,
+} from "../compiler/index.ts";
 import type { CompiledSlice, ExecutionPlan } from "../core/index.ts";
 import { repoFiles, toolRunner } from "../gates/index.ts";
 import { userModels } from "../models/index.ts";
@@ -33,6 +38,7 @@ const formatSaved = (plan: ExecutionPlan, { talk }: Draft): string => {
 		"",
 		"Cheap models build it now. Do not write the code yourself.",
 		`Run, in the background: ratchet run ${plan.plan_id}`,
+		`If the owner wants tickets to build from later instead, run: ratchet tickets ${plan.plan_id}`,
 	].join("\n");
 };
 
@@ -58,23 +64,40 @@ export const cutApproved = async (
 	const tests = testListIn(reading.ok ? reading.plan : "");
 	if (!reading.ok || !tests.ok)
 		throw new Error("The approved plan can no longer be read");
-	const maker = userModels({ listPath: modelList, env, timeoutMs }).at(-1);
-	if (!maker) throw new Error("no model is listed");
-	say(`Approved. ${maker.name} cuts the plan into parts`);
 	const isThere = (path: string) => existsSync(join(repoRoot, path));
-	const cut = await cutPlan({
-		model: maker.client,
-		plan: reading.plan,
-		receipt: reading.decisions ?? "None",
-		repoFiles: await repoFiles(toolRunner(timeoutMs), repoRoot),
-		maxRetries: 2,
-		problemsWith: (slices) => [
-			...unplanned(reading.plan, slices),
-			...(tests.value.files.size > 0
-				? listProblems(tests.value, slices, isThere)
-				: []),
-		],
-	});
+	const receipt = reading.decisions ?? "None";
+	const problemsWith = (slices: readonly CompiledSlice[]) => [
+		...unplanned(reading.plan, slices),
+		...(tests.value.files.size > 0
+			? listProblems(tests.value, slices, isThere)
+			: []),
+	];
+	const draft = readDraft(repoRoot, name);
+	const { brought } = draft;
+	/** A part from a ticket is cut already, for as long as its words are the same. */
+	const adopted =
+		brought?.words === words
+			? adoptSlices({
+					...{ name, receipt, problemsWith },
+					slices: [brought.slice],
+				})
+			: undefined;
+	const cutAfresh = async () => {
+		const maker = userModels({ listPath: modelList, env, timeoutMs }).at(-1);
+		if (!maker) throw new Error("no model is listed");
+		say(`Approved. ${maker.name} cuts the plan into parts`);
+		return cutPlan({
+			model: maker.client,
+			plan: reading.plan,
+			receipt,
+			repoFiles: await repoFiles(toolRunner(timeoutMs), repoRoot),
+			maxRetries: 2,
+			problemsWith,
+		});
+	};
+	const cut = adopted
+		? ({ ok: true, value: adopted } as const)
+		: await cutAfresh();
 	if (!cut.ok)
 		return {
 			exitCode: 1,
@@ -84,7 +107,6 @@ export const cutApproved = async (
 	const problems = writePlan(repoRoot, plan, { words, replaces: true });
 	if (problems.length > 0)
 		return { exitCode: 1, text: problems.map(describeProblem).join("\n") };
-	const draft = readDraft(repoRoot, name);
 	endDraft(repoRoot, name);
 	return { exitCode: 0, text: formatSaved(plan, draft) };
 };

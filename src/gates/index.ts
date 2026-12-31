@@ -9,6 +9,7 @@ export {
 	commandCheck,
 } from "./command-check.ts";
 export { buildFailurePacket } from "./failure-packet.ts";
+export { type FoundLine, findLines } from "./find-lines.ts";
 export { formatMinimalFixTask } from "./fix-task.ts";
 export { gateResult } from "./gate-result.ts";
 export * from "./gate-types.ts";

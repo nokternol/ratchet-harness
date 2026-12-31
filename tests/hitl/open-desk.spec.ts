@@ -123,6 +123,7 @@ it("sends a file the window asks for", async () => {
 		type: "OPEN_FILE",
 		path: "src/a.ts",
 		content: "export {};",
+		asked: true,
 	});
 });
 

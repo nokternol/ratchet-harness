@@ -1,0 +1,19 @@
+[
+	{
+		"name": "home",
+		"via": "openai",
+		"url": "http://127.0.0.1:1/v1",
+		"model": "small",
+		"key_env": "KEY",
+		"settings": { "temperature": 0.6 },
+		"starts": "T1"
+	},
+	{ "name": "small", "via": "claude", "model": "haiku", "starts": "T2" },
+	{ "name": "other", "via": "codex", "effort": "high", "starts": "T3" },
+	{
+		"name": "strong",
+		"via": "agy",
+		"starts": "T3",
+		"advice": [{ "say": "Keep it short." }]
+	}
+]

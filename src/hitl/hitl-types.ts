@@ -1,4 +1,5 @@
 import type { WebSocket } from "ws";
+import type { FoundLine } from "../gates/index.ts";
 import type { HarnessCommand } from "./protocol.ts";
 
 /** What the owner did with one decision. Only "approve" is approval. */
@@ -48,6 +49,8 @@ export interface DeskRequest {
 	readonly openWindow: (url: string) => Promise<void>;
 	/** Opens a file, by its full path, in the owner's editor. */
 	readonly openInEditor: (file: string, line?: number) => Promise<void>;
+	/** Every line that holds this name. */
+	readonly find?: (name: string) => Promise<readonly FoundLine[]>;
 	/** How long the window may take to appear. */
 	readonly appearsWithinMs?: number;
 }
@@ -59,6 +62,8 @@ export interface OpenDesk {
 	decide(decision: ShownDecision): Promise<Decision>;
 	/** The title of the decision that has no answer yet. */
 	waitingFor(): string | undefined;
+	/** Takes the waiting decision out of their hands, and tells them why. */
+	withdraw(why: string): void;
 	shut(): Promise<void>;
 	/** Ends once the window has gone, whoever closed it. */
 	readonly gone: Promise<void>;

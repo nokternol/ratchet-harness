@@ -1,42 +1,14 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { SETTINGS_FILE } from "../core/index.ts";
-import { toolRunner } from "../gates/index.ts";
+import { repoFiles, toolRunner } from "../gates/index.ts";
 import { userModels } from "../models/index.ts";
 import type { Ending, Place } from "./command-types.ts";
 import { isLanguagePack, loadPack, SETTINGS_FORM } from "./load-pack.ts";
 import { outsideReviewer } from "./reviewer.ts";
-
-/** All an agent is told outside the command itself, so that nothing here can go out of date. The blank line keeps Biome from calling it badly laid out. */
-const SKILL = `---
-
-name: ratchet
-description: Plans a software change with its owner, then has cheap models build it. Use for a new feature, or any change that needs a plan. Not for small edits.
----
-
-Run \`ratchet\` in the project's folder and do what it prints. It names each next step.
-
-\`ratchet next\` waits for the owner, and \`ratchet run\` builds, so run those in the background and carry on when they end.
-
-If there is no \`ratchet\` command, it is not installed on this computer. Tell the owner, and ask if you may install it. The README at https://github.com/nokternol/ratchet-harness says how. Do not install anything else of that name.
-`;
-
-/** Where Claude Code looks, then where other agents do. */
-const PLACES = [
-	".claude/skills/ratchet/SKILL.md",
-	".agents/skills/ratchet/SKILL.md",
-];
-
-const putSkill = (repoRoot: string, path: string): string => {
-	const file = join(repoRoot, path);
-	if (existsSync(file))
-		return readFileSync(file, "utf8") === SKILL
-			? `${path} is there already`
-			: `${path} is there with other words, so it was left alone`;
-	mkdirSync(dirname(file), { recursive: true });
-	writeFileSync(file, SKILL);
-	return `Made ${path}`;
-};
+import { projectVersion, putSkills } from "./skill-file.ts";
+import { staleSettings } from "./stale-settings.ts";
+import { changesSince, VERSION } from "./version.ts";
 
 /** Something that is ready, or that the agent must see to with the owner. */
 interface Finding {
@@ -72,7 +44,7 @@ const aboutModels = ({ modelList, env, timeoutMs }: Place): Finding[] => {
 			ready(
 				reviewer
 					? `${reviewer.name} reviews the plans that Claude makes`
-					: "No model from another company is listed that may start T3, so nobody else reviews the plans. That is allowed, and a second company catches more",
+					: 'No model from another company is listed that may start T3, so nobody else reviews the plans. That is allowed, but a second company catches more. To add one, the owner signs in to its command (codex or agy) and lists it with "starts": "T3". Nothing else is needed: no MCP server or bridge, as the harness starts the command itself and fetches what the reviewer asks to see',
 			),
 		];
 	} catch (error) {
@@ -83,6 +55,7 @@ const aboutModels = ({ modelList, env, timeoutMs }: Place): Finding[] => {
 const aboutProject = async ({
 	repoRoot,
 	timeoutMs,
+	env,
 }: Place): Promise<Finding[]> => {
 	if (!existsSync(join(repoRoot, ".git")))
 		return [
@@ -103,7 +76,11 @@ const aboutProject = async ({
 		const missing = isLanguagePack(pack)
 			? (pack.missingTools?.(repoRoot, stages) ?? [])
 			: [];
+		const files = await repoFiles(toolRunner(timeoutMs), repoRoot);
 		return [
+			...staleSettings({ repoRoot, pack, files, path: env.PATH ?? "" }).map(
+				toDo,
+			),
 			missing.length > 0
 				? toDo(
 						`Add what the checks need, with the project's own package manager and at exact versions: ${missing.join("; ")}. If this project uses other tools, name their commands instead. ${SETTINGS_FORM}\nA check that the owner does not want is switched off with "lint": false.`,
@@ -117,14 +94,17 @@ const aboutProject = async ({
 
 /** Tells agents in this project about the harness, and leads one through what is still missing. */
 export const init = async (place: Place): Promise<Ending> => {
-	const made = PLACES.map((path) => putSkill(place.repoRoot, path));
+	const before = projectVersion(place.repoRoot);
+	const made = putSkills(place.repoRoot);
 	const found = [...aboutModels(place), ...(await aboutProject(place))];
 	const missing = found.filter(({ isReady }) => !isReady);
 	const steps = missing.map(({ text }, i) => `${i + 1}. ${text}`);
 	return {
 		exitCode: missing.length === 0 ? 0 : 1,
 		text: [
+			`ratchet ${VERSION}`,
 			...made,
+			...(before ? changesSince(before) : []),
 			...found.filter(({ isReady }) => isReady).map(({ text }) => text),
 			"",
 			...(missing.length > 0

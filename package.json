@@ -1,6 +1,6 @@
 {
 	"name": "ratchet-harness",
-	"version": "1.0.0",
+	"version": "0.2.0",
 	"description": "Plans a software change with its owner, then has cheap models build it.",
 	"directories": {
 		"test": "tests"
@@ -11,6 +11,7 @@
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json && vite build packages/presenter",
 		"smoke": "node src/scripts/smoke.mjs",
+		"release": "node src/scripts/release.mjs",
 		"test": "vitest run",
 		"typecheck": "tsc --noEmit",
 		"lint": "biome check .",
@@ -44,7 +45,8 @@
 	"files": [
 		"dist",
 		"packages/presenter/dist",
-		"README.md"
+		"README.md",
+		"CHANGELOG.md"
 	],
 	"os": [
 		"linux"

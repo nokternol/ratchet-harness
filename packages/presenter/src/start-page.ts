@@ -1,6 +1,7 @@
 import { askBox } from "./ask-box.ts";
 import { fileTree } from "./file-tree.ts";
 import { fileView } from "./file-view.ts";
+import { nameFinder } from "./name-finder.ts";
 import type { FileView, PageSetup } from "./page-types.ts";
 import { quietGate } from "./quiet-gate.ts";
 import { showDecision } from "./show-decision.ts";
@@ -11,12 +12,20 @@ const LOST_MESSAGE =
 const noModifier = (event: KeyboardEvent): boolean =>
 	!event.ctrlKey && !event.altKey && !event.metaKey;
 
+/** The key goes into a box, so it is no command. */
+const isTyping = ({ target }: KeyboardEvent): boolean =>
+	(target as Element | null)?.tagName === "INPUT";
+
 const isModifierKey = (key: string): boolean =>
 	key === "Shift" || key === "Control" || key === "Alt" || key === "Meta";
 
 export const startPage = ({ root, link, now, close }: PageSetup): void => {
 	const doc = root.ownerDocument;
-	const treePane = doc.createElement("nav");
+	const sidePane = doc.createElement("nav");
+	const findPane = doc.createElement("div");
+	findPane.className = "finder";
+	const treePane = doc.createElement("div");
+	sidePane.append(findPane, treePane);
 	const filesPane = doc.createElement("section");
 	filesPane.className = "files";
 	const viewPane = doc.createElement("div");
@@ -26,12 +35,28 @@ export const startPage = ({ root, link, now, close }: PageSetup): void => {
 	openEditorButton.type = "button";
 	openEditorButton.textContent = "Open editor";
 	openEditorButton.setAttribute("aria-keyshortcuts", "o");
-	filesPane.append(openEditorButton, viewPane);
-	root.append(treePane, filesPane, decisionPane);
+	const backButton = doc.createElement("button");
+	backButton.type = "button";
+	backButton.textContent = "Back";
+	backButton.hidden = true;
+	const buttons = doc.createElement("p");
+	buttons.append(backButton, openEditorButton);
+	filesPane.append(buttons, viewPane);
+	root.append(sidePane, filesPane, decisionPane);
+
+	const names = nameFinder(findPane, {
+		find: (name) => link.send({ type: "FIND_NAME", name }),
+		open: (path, line) => link.send({ type: "REQUEST_FILE", path, line }),
+	});
 
 	let viewer: FileView | undefined;
 	const ensureViewer = (): FileView => {
-		viewer ??= fileView(viewPane);
+		viewer ??= fileView(viewPane, {
+			onName: names.look,
+			onWay: (canGoBack) => {
+				backButton.hidden = !canGoBack;
+			},
+		});
 		return viewer;
 	};
 
@@ -57,6 +82,14 @@ export const startPage = ({ root, link, now, close }: PageSetup): void => {
 		note.setAttribute("role", "status");
 		note.textContent = words;
 		decisionPane.append(note);
+	};
+
+	/** Their agent has the answer from elsewhere. What they were typing here is kept in view. */
+	const withdraw = (why: string): void => {
+		if (waiting === undefined) return;
+		const unsent = endAsking?.().trim();
+		endAsking = undefined;
+		answered(unsent ? `${why} You had not sent: ${unsent}` : why);
 	};
 
 	const agree = (): void => {
@@ -101,6 +134,7 @@ export const startPage = ({ root, link, now, close }: PageSetup): void => {
 		};
 
 	openEditorButton.addEventListener("click", openInEditor);
+	backButton.addEventListener("click", () => viewer?.back());
 
 	link.onCommand((command) => {
 		if (command.type === "SHUTDOWN") {
@@ -125,7 +159,17 @@ export const startPage = ({ root, link, now, close }: PageSetup): void => {
 			viewer?.closeTab(command.path);
 			return;
 		}
+		if (command.type === "SHOW_NAME") {
+			names.show(command);
+			return;
+		}
+		if (command.type === "WITHDRAW") {
+			withdraw(command.text);
+			return;
+		}
 		showDecision(decisionPane, command);
+		/** The decision takes some of the room that the file had. */
+		viewer?.reveal();
 		resetGates();
 		waiting = command.id;
 		endAsking = undefined;
@@ -148,7 +192,7 @@ export const startPage = ({ root, link, now, close }: PageSetup): void => {
 		if (endAsking || event.defaultPrevented || isModifierKey(event.key)) return;
 		// Every key counts towards the wait, whatever it does.
 		const deliberate = keys?.({ at: now(), held: event.repeat });
-		if (!deliberate || !noModifier(event)) return;
+		if (!deliberate || !noModifier(event) || isTyping(event)) return;
 		const key = event.key.toLowerCase();
 		// No key agrees: a reply typed before its box is open would do so by its first "a".
 		if (key === "o") openInEditor();

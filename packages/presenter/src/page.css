@@ -11,7 +11,7 @@ body {
 
 main {
 	display: grid;
-	grid-template: "tree files" minmax(0, 1fr) "decision decision" auto / 14rem minmax(
+	grid-template: "tree files" minmax(0, 1fr) "decision decision" auto / 19rem minmax(
 			0,
 			1fr
 		);
@@ -75,6 +75,39 @@ button {
 	font: inherit;
 }
 
+.finder {
+	margin-bottom: 1rem;
+	padding-bottom: 0.75rem;
+	border-bottom: 1px solid #ccc;
+}
+
+.finder input {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 0.3rem 0.5rem;
+	font: inherit;
+}
+
+.hint {
+	color: #555;
+	font-size: 0.85rem;
+}
+
+h2 {
+	margin: 0.75rem 0 0.25rem;
+	font-size: 0.9rem;
+}
+
+.finder ul {
+	padding: 0;
+}
+
+.finder code {
+	display: block;
+	color: #555;
+	font-size: 0.8rem;
+}
+
 nav button {
 	padding: 0;
 	border: 0;
@@ -82,6 +115,11 @@ nav button {
 	color: inherit;
 	text-align: left;
 	cursor: pointer;
+}
+
+.finder li button {
+	width: 100%;
+	margin-bottom: 0.5rem;
 }
 
 button[aria-keyshortcuts]::after {
@@ -113,7 +151,7 @@ textarea {
 	display: contents;
 }
 
-.files > button {
+.files > p {
 	grid-area: 1 / 2;
 	align-self: start;
 }
@@ -133,6 +171,6 @@ textarea {
 }
 
 /* There is nothing to open until a tab is there. */
-.files:not(:has([role="tab"])) > button {
+.files:not(:has([role="tab"])) > p {
 	display: none;
 }

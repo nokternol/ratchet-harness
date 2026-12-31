@@ -1,3 +1,4 @@
+export { adoptSlices } from "./adopt-slices.ts";
 export { compileSlices } from "./compile-slices.ts";
 export { cutPlan } from "./cut-plan.ts";
 export { describeProblem } from "./describe-problem.ts";

@@ -1,6 +1,6 @@
 import type { RunTool } from "../gates/index.ts";
 import type { Act } from "./driver-line.ts";
-import type { Decision, OpenDesk, Shown } from "./hitl-types.ts";
+import type { Decision, OpenDesk, Shown, ShownDecision } from "./hitl-types.ts";
 import { readPlace, readProjectFile } from "./read-place.ts";
 
 /** The tab that holds the driver's words. */
@@ -68,8 +68,14 @@ export const drive = ({ repoRoot, runTool, desk }: Driven): Act => {
 		return shown({ type: "SHOW_DIFF", path, before, after });
 	};
 
+	/** The plan whose decision was asked last. */
+	let asking = "";
 	/** Answers that no driver has heard, by plan and title. */
 	const unheard = new Map<string, Unheard>();
+	const ask = (plan: string, shown: ShownDecision): Promise<Decision> => {
+		asking = plan;
+		return desk.decide(shown);
+	};
 	const decide: Verb["act"] = async (words, connected) => {
 		const [title, text, of = "1/1", plan = ""] = words;
 		const place = /^(\d+)\/(\d+)$/.exec(of);
@@ -80,23 +86,24 @@ export const drive = ({ repoRoot, runTool, desk }: Driven): Act => {
 		/** Their words always reach the driver. Their agreement holds only for what they were shown. */
 		const holds =
 			kept && (kept.asked === asked || kept.given?.action === "reply");
-		const one: Unheard = holds
+		const [index, total] = [Number(place[1]), Number(place[2])];
+		const one = holds
 			? kept
-			: {
-					asked,
-					answer: desk.decide({
-						title,
-						text,
-						index: Number(place[1]),
-						total: Number(place[2]),
-					}),
-				};
+			: { asked, answer: ask(plan, { title, text, index, total }) };
 		if (holds || desk.waitingFor() === title) unheard.set(about, one);
 		const given = await one.answer;
 		one.given = given;
 		const isHeard = connected() || given.action === "replaced";
 		if (isHeard && unheard.get(about) === one) unheard.delete(about);
 		return inWords(given);
+	};
+
+	/** Gives the title of the decision that was waiting for this plan, or nothing. */
+	const withdraw = (plan: string, why: string): string => {
+		const title = asking === plan ? desk.waitingFor() : undefined;
+		if (title === undefined) return "";
+		desk.withdraw(why);
+		return title;
 	};
 
 	const say = (content: string, title?: string): string => {
@@ -109,6 +116,10 @@ export const drive = ({ repoRoot, runTool, desk }: Driven): Act => {
 		/** The last two say which plan it is for, and which version of that plan. */
 		decide: { least: 2, most: 5, act: decide },
 		shut: { least: 0, most: 0, act: () => desk.shut().then(() => "shut") },
+		withdraw: {
+			...{ least: 2, most: 2 },
+			act: ([plan = "", why = ""]) => withdraw(plan, why),
+		},
 		file: { least: 1, most: 1, act: ([place = ""]) => showFile(place) },
 		diff: {
 			...{ least: 1, most: 2 },

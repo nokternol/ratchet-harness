@@ -176,6 +176,19 @@ fetch(url).then((page) => page.text()).then((text) => {
 			existsSync(join(folder, "project/.plans/sum/slices/sum.json")),
 		approved.text,
 	);
+	const made = await ratchet("tickets", "sum");
+	const picked = await ratchet(
+		"pickup",
+		".plans/sum/tickets/01-sum.ratchet.json",
+	);
+	await ratchet("next", "sum-sum");
+	const again = await ratchet("next", "sum-sum");
+	step(
+		"saves a part as a ticket, and starts from it again",
+		again.code === 0 &&
+			existsSync(join(folder, "project/.plans/sum-sum/slices/sum.json")),
+		[made.text, picked.text, again.text].join("\n\n"),
+	);
 } finally {
 	models.close();
 	rmSync(folder, { recursive: true, force: true });

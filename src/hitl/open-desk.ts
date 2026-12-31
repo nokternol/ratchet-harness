@@ -7,6 +7,7 @@ import type {
 	OpenDesk,
 	ShownDecision,
 } from "./hitl-types.ts";
+import { placesOf } from "./places-of.ts";
 import type { HarnessCommand, UiEvent } from "./protocol.ts";
 import { readEvent } from "./read-event.ts";
 import { servePage } from "./serve-page.ts";
@@ -60,7 +61,23 @@ export const openDesk = async (request: DeskRequest): Promise<OpenDesk> => {
 	const send = (window: WebSocket, command: HarnessCommand): void =>
 		window.send(JSON.stringify(command));
 
+	const findName = async (window: WebSocket, name: string): Promise<void> => {
+		const looking = (await request.find?.(name)) ?? [];
+		if (!closed)
+			send(window, { type: "SHOW_NAME", ...placesOf(name, looking) });
+	};
+
 	const hear = (window: WebSocket, event: UiEvent): void => {
+		if (event.type === "FIND_NAME") {
+			const { name } = event;
+			void findName(window, name).catch((error: unknown) => {
+				if (closed) return;
+				const problem = error instanceof Error ? error.message : String(error);
+				const none = { places: [], more: 0 };
+				send(window, { type: "SHOW_NAME", name, ...none, problem });
+			});
+			return;
+		}
 		if (event.type === "DECIDE") {
 			const answer = toDecision(event);
 			if (answer && event.id === waiting?.id) settle(answer);
@@ -69,7 +86,13 @@ export const openDesk = async (request: DeskRequest): Promise<OpenDesk> => {
 		const file = sandbox.read(event.path);
 		if (!file.ok) return;
 		if (event.type === "REQUEST_FILE")
-			send(window, { type: "OPEN_FILE", path: event.path, content: file.text });
+			send(window, {
+				...{ type: "OPEN_FILE", path: event.path, content: file.text },
+				...(event.line && {
+					highlight: { fromLine: event.line, toLine: event.line },
+				}),
+				asked: true,
+			});
 		else
 			void openInEditor(join(repoRoot, event.path), event.line).catch(() => {});
 	};
@@ -124,6 +147,10 @@ export const openDesk = async (request: DeskRequest): Promise<OpenDesk> => {
 			return answer.promise;
 		},
 		waitingFor: () => waiting?.title,
+		withdraw: (text) => {
+			settle({ action: "replaced" });
+			show({ type: "WITHDRAW", text });
+		},
 		shut: async () => {
 			if (!closed)
 				window.send(JSON.stringify({ type: "SHUTDOWN" }), () => window.close());

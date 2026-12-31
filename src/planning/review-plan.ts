@@ -1,5 +1,10 @@
 import type { LlmClient } from "../core/index.ts";
-import { CHANGE_REVIEW_PROMPT, REVIEW_PROMPT } from "./guidance.ts";
+import {
+	CHANGE_REVIEW_PROMPT,
+	REVIEW_PROMPT,
+	REVIEW_TOOLS,
+} from "./guidance.ts";
+import { type Looking, lookUp, requestsIn } from "./look-up.ts";
 import { namesFile } from "./names-file.ts";
 
 /** The most code, in characters, that a reviewer is sent. */
@@ -9,13 +14,13 @@ const MOST_CODE = 300_000;
 const BUILD_FILE =
 	/^(?:[^/]+\.(?:toml|mod|gradle|kts|csproj|fsproj|sln|cabal|gemspec|podspec)|(?:package|tsconfig|composer|deno|ratchet)\.json|pom\.xml|setup\.(?:py|cfg)|requirements\.txt|build\.(?:sbt|zig)|mix\.exs|Gemfile|Makefile|CMakeLists\.txt|Package\.swift)$/;
 
-interface Reviewing {
+/** How many times a reviewer may ask to see more. */
+const MOST_LOOKS = 3;
+
+interface Reviewing extends Looking {
 	readonly model: LlmClient;
 	readonly ask: string;
 	readonly plan: string;
-	/** Every file that git does not ignore. Nothing else may be sent. */
-	readonly repoFiles: readonly string[];
-	readonly read: (path: string) => string | undefined;
 	/** The plan as it was, and what the owner has said since. */
 	readonly change?: { readonly before: string; readonly said: string };
 }
@@ -40,8 +45,8 @@ const codeFor = ({ plan, repoFiles, read }: Reviewing): string => {
 	return parts.join("\n\n") || "The plan names no file that exists yet.";
 };
 
-/** Has another model attack a plan, or what a change to it broke, with the code in front of it. */
-export const reviewPlan = (reviewing: Reviewing): Promise<string> => {
+/** Has another model attack a plan, or what a change to it broke. It starts with the code the plan names, and may ask to see more. */
+export const reviewPlan = async (reviewing: Reviewing): Promise<string> => {
 	const { model, ask, plan, change, repoFiles } = reviewing;
 	const plans = change
 		? [
@@ -50,15 +55,25 @@ export const reviewPlan = (reviewing: Reviewing): Promise<string> => {
 				`# The plan now\n${plan}`,
 			]
 		: [`# The plan\n${plan}`];
-	return model.complete({
-		system: change ? CHANGE_REVIEW_PROMPT : REVIEW_PROMPT,
-		user: [
-			`# The ask, word for word\n${ask}`,
-			...plans,
-			`# The code it names\n${codeFor(reviewing)}`,
-			`# Every file in the project\n${repoFiles.join("\n")}`,
-		].join("\n\n"),
-	});
+	const system = `${change ? CHANGE_REVIEW_PROMPT : REVIEW_PROMPT}\n\n${REVIEW_TOOLS}`;
+	let user = [
+		`# The ask, word for word\n${ask}`,
+		...plans,
+		`# The code it names\n${codeFor(reviewing)}`,
+		`# Every file in the project\n${repoFiles.join("\n")}`,
+	].join("\n\n");
+	for (let looks = 1; ; looks += 1) {
+		const reply = await model.complete({ system, user });
+		const requests = requestsIn(reply);
+		if (requests.length === 0) return reply;
+		if (looks > MOST_LOOKS)
+			throw new Error(
+				"The reviewer kept asking to see more and gave no findings, so the plan is not reviewed. Run this again",
+			);
+		const seen = await lookUp(requests, reviewing, MOST_CODE / MOST_LOOKS);
+		const left = MOST_LOOKS - looks;
+		user += `\n\n# What you asked to see\n${seen}\n\n${left > 0 ? `You can ask ${left} more times, or give your findings.` : "You cannot ask again. Give your findings now."}`;
+	}
 };
 
 export const isSound = (findings: string): boolean =>

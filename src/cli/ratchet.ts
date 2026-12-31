@@ -7,9 +7,14 @@ import { check } from "./check.ts";
 import type { Desk, Ending, Place } from "./command-types.ts";
 import { holdWindow } from "./hold-window.ts";
 import { init } from "./init.ts";
-import { next } from "./next.ts";
+import { heardInChat, next } from "./next.ts";
+import { pickUp } from "./pick-up.ts";
 import { run } from "./run.ts";
+import { projectVersion } from "./skill-file.ts";
 import { start } from "./start.ts";
+import { tickets } from "./tickets.ts";
+import { update } from "./update.ts";
+import { mismatch, VERSION } from "./version.ts";
 import { welcome } from "./welcome.ts";
 import { window } from "./window.ts";
 
@@ -53,6 +58,30 @@ const showing = async ({
 	return { exitCode: allAnswer ? 0 : 1, text };
 };
 
+/** The commands about one plan. Gives nothing when it is none of them. */
+const withPlan = (
+	command: string | undefined,
+	target: string,
+	words: string,
+	place: Place,
+	say: (line: string) => void,
+	hold: () => Promise<void>,
+): Promise<Ending> | undefined => {
+	const project = projectVersion(place.repoRoot);
+	for (const line of project ? mismatch(project) : []) say(line);
+	if (command === "next" || command === "approve")
+		return next(target, words || undefined, place, say, hold);
+	if (words) {
+		if (command === "start") return start(target, words, place);
+		if (command === "heard") return heardInChat(target, words, place, say);
+		return undefined;
+	}
+	if (command === "run") return run(target, place, say);
+	if (command === "tickets") return tickets(target, place);
+	if (command === "pickup") return pickUp(target, place);
+	return undefined;
+};
+
 export const ratchet = async (
 	args: readonly string[],
 	place: Place,
@@ -65,12 +94,10 @@ export const ratchet = async (
 ): Promise<Ending> => {
 	const [command, target, ...more] = args;
 	try {
-		if (command === "run" && target && more.length === 0)
-			return await run(target, place, say);
-		if (command === "start" && target && more.length > 0)
-			return await start(target, more.join(" "), place);
-		if ((command === "next" || command === "approve") && target)
-			return await next(target, more.join(" ") || undefined, place, say, hold);
+		const planned = target
+			? withPlan(command, target, more.join(" "), place, say, hold)
+			: undefined;
+		if (planned) return await planned;
 		if (command === "window")
 			return await window(args.slice(1), place, desk, say);
 		switch (args.join(" ")) {
@@ -80,6 +107,11 @@ export const ratchet = async (
 				return await checking(place, true);
 			case "init":
 				return await init(place);
+			case "version":
+			case "--version":
+				return { exitCode: 0, text: VERSION };
+			case "update":
+				return await update();
 			case "models":
 				return await showing(place);
 			default:

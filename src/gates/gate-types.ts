@@ -12,6 +12,8 @@ export type ToolCommand = {
 	readonly input?: string;
 	/** Adds what it prints as errors to its output. */
 	readonly withErrors?: boolean;
+	/** The most output wanted, in characters. The program is stopped once it has given this much. */
+	readonly mostOutput?: number;
 	/** Set for it, besides the few that every tool is given. */
 	readonly env?: Readonly<Record<string, string>>;
 };

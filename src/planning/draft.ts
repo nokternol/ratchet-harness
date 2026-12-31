@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { SliceDraftSchema } from "../compiler/index.ts";
 import { PLANS_FOLDER } from "../core/index.ts";
 
 const WordsSchema = z.strictObject({ title: z.string(), text: z.string() });
@@ -34,6 +35,10 @@ const DraftSchema = z.strictObject({
 	owed: WordsSchema.optional(),
 	/** The whole plan file, exactly as the owner approved it. */
 	approved: z.string().optional(),
+	/** The ticket that it came from: its words, and the part that was cut from them. */
+	brought: z
+		.strictObject({ words: z.string(), slice: SliceDraftSchema })
+		.optional(),
 });
 export type Draft = z.infer<typeof DraftSchema>;
 

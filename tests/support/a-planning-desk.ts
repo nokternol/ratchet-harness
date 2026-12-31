@@ -80,7 +80,7 @@ interface Telling {
 	readonly change?: string;
 	/** The cutter's replies, in turn; the last one repeats. */
 	readonly cuts?: readonly string[];
-	/** What the owner does with each decision, in turn; after these they approve. "leave" closes the window, and any other words are a reply. */
+	/** What the owner does with each decision, in turn; after these they approve. "leave" closes the window, "wait" says nothing, and any other words are a reply. */
 	readonly decides?: readonly string[];
 	/** Called as each decision is shown, before it is answered. */
 	readonly onShown?: (count: number) => void;
@@ -137,6 +137,11 @@ const aStrongModel = async (
 	const { port } = z.object({ port: z.number() }).parse(server.address());
 	return { url: `http://127.0.0.1:${port}/v1`, asked };
 };
+
+const saying = (does: string): object =>
+	does === "approve"
+		? { type: "DECIDE", action: does }
+		: { type: "DECIDE", action: "reply", text: does };
 
 /** A repo holding one plan file, the user's models, and a desk whose owner answers as told. */
 export const aPlanningDesk = async ({
@@ -202,11 +207,7 @@ export const aPlanningDesk = async ({
 					shown += 1;
 					onShown?.(shown);
 					if (does === "leave") return window.leaves();
-					window.says(
-						does === "approve"
-							? { type: "DECIDE", action: does }
-							: { type: "DECIDE", action: "reply", text: does },
-					);
+					if (does !== "wait") window.says(saying(does));
 				}
 			};
 			void answer();

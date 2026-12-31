@@ -17,24 +17,55 @@ import {
 	EditorView,
 	lineNumbers,
 } from "@codemirror/view";
-import type { FileView, Place, ShownChange, ShownFile } from "./page-types.ts";
+import { nameAt } from "./name-at.ts";
+import type {
+	FileView,
+	InFile,
+	Place,
+	ShownChange,
+	ShownFile,
+} from "./page-types.ts";
 
 type TabItem =
 	| { readonly kind: "file"; readonly file: ShownFile }
 	| { readonly kind: "change"; readonly change: ShownChange };
 
-interface Destroyable {
+interface Mounted {
 	destroy(): void;
+	/** Brings the marked lines into view. */
+	reveal?(): void;
 }
 
 const SCRIPT = /\.[cm]?[jt]sx?$/;
 
-const reading = (path: string): Extension[] => [
+/** What they left, and how far down it they were. */
+interface Left {
+	readonly item: TabItem;
+	readonly scrolled: number;
+}
+
+const MOST_LEFT = 50;
+
+/** A click with nothing selected asks about the name under it. */
+const clicking = (onName: InFile["onName"]): Extension =>
+	EditorView.domEventHandlers({
+		click: (event, view) => {
+			if (view.dom.ownerDocument.getSelection()?.toString()) return;
+			const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
+			if (at === null) return;
+			const line = view.state.doc.lineAt(at);
+			const name = nameAt(line.text, at - line.from);
+			if (name) onName(name);
+		},
+	});
+
+const reading = (path: string, onName: InFile["onName"]): Extension[] => [
 	EditorState.readOnly.of(true),
 	EditorView.editable.of(false),
 	lineNumbers(),
 	EditorView.lineWrapping,
 	syntaxHighlighting(defaultHighlightStyle),
+	clicking(onName),
 	SCRIPT.test(path) ? javascript({ typescript: true, jsx: true }) : [],
 ];
 
@@ -83,32 +114,49 @@ const placeFor = (item: TabItem): Place => {
 		: { path: item.file.path, line };
 };
 
-const mountItem = (parent: HTMLElement, item: TabItem): Destroyable => {
+const mountItem = (
+	parent: HTMLElement,
+	item: TabItem,
+	onName: InFile["onName"],
+	/** Not one they come back to, which stays as they left it. */
+	isNew: boolean,
+): Mounted => {
 	if (item.kind === "file") {
 		const { path, content, highlight } = item.file;
 		const view = new EditorView({
 			parent,
 			doc: content,
-			extensions: [...reading(path), markExtension(highlight)],
+			extensions: [...reading(path, onName), markExtension(highlight)],
 		});
-		const line = firstMarkedLine(item.file);
-		if (line !== undefined) {
+		const reveal = () => {
+			const line = firstMarkedLine(item.file);
+			if (line === undefined) return;
 			const { from } = view.state.doc.line(line);
 			view.dispatch({
-				effects: EditorView.scrollIntoView(from, { y: "center" }),
+				effects: EditorView.scrollIntoView(from, { y: "start", yMargin: 48 }),
 			});
-		}
-		return view;
+		};
+		if (isNew) reveal();
+		return { destroy: () => view.destroy(), reveal };
 	}
 	return new MergeView({
 		parent,
-		a: { doc: item.change.before, extensions: reading(item.change.path) },
-		b: { doc: item.change.after, extensions: reading(item.change.path) },
+		a: {
+			doc: item.change.before,
+			extensions: reading(item.change.path, onName),
+		},
+		b: {
+			doc: item.change.after,
+			extensions: reading(item.change.path, onName),
+		},
 		collapseUnchanged: { margin: 3, minSize: 6 },
 	});
 };
 
-export const fileView = (root: HTMLElement): FileView => {
+export const fileView = (
+	root: HTMLElement,
+	{ onName, onWay }: InFile = { onName: () => {}, onWay: () => {} },
+): FileView => {
 	const { ownerDocument: document } = root;
 	const tablist = document.createElement("div");
 	tablist.setAttribute("role", "tablist");
@@ -116,11 +164,23 @@ export const fileView = (root: HTMLElement): FileView => {
 	root.append(tablist, body);
 
 	const tabs: TabItem[] = [];
+	const left: Left[] = [];
 	let activePath: string | undefined;
-	let mounted: Destroyable | undefined;
+	let mounted: Mounted | undefined;
 
 	const pathOf = (item: TabItem): string =>
 		item.kind === "file" ? item.file.path : item.change.path;
+
+	const activeItem = () => tabs.find((item) => pathOf(item) === activePath);
+
+	/** Notes what is in view, before the owner goes elsewhere. */
+	const leave = () => {
+		const item = activeItem();
+		if (!item) return;
+		left.push({ item, scrolled: body.scrollTop });
+		if (left.length > MOST_LEFT) left.shift();
+		onWay(true);
+	};
 
 	const renderTabs = () => {
 		tablist.replaceChildren();
@@ -133,6 +193,7 @@ export const fileView = (root: HTMLElement): FileView => {
 			button.textContent = path;
 			button.addEventListener("click", () => {
 				if (activePath === path) return;
+				leave();
 				activePath = path;
 				render();
 			});
@@ -140,31 +201,41 @@ export const fileView = (root: HTMLElement): FileView => {
 		}
 	};
 
-	const renderBody = () => {
+	const renderBody = (isNew: boolean) => {
 		mounted?.destroy();
 		mounted = undefined;
 		body.replaceChildren();
-		const active = tabs.find((item) => pathOf(item) === activePath);
-		if (active) mounted = mountItem(body, active);
+		const active = activeItem();
+		if (active) mounted = mountItem(body, active, onName, isNew);
 	};
 
-	const render = () => {
+	const render = (isNew = true) => {
 		renderTabs();
-		renderBody();
+		renderBody(isNew);
 	};
 
-	const upsert = (item: TabItem) => {
+	const upsert = (item: TabItem, isNew = true) => {
 		const path = pathOf(item);
 		const index = tabs.findIndex((existing) => pathOf(existing) === path);
 		if (index === -1) tabs.push(item);
 		else tabs[index] = item;
 		activePath = path;
-		render();
+		render(isNew);
 	};
 
 	return {
-		showFile: (file) => upsert({ kind: "file", file }),
+		showFile: (file) => {
+			if (file.asked) leave();
+			upsert({ kind: "file", file });
+		},
 		showChange: (change) => upsert({ kind: "change", change }),
+		back: () => {
+			const last = left.pop();
+			if (!last) return;
+			onWay(left.length > 0);
+			upsert(last.item, false);
+			body.scrollTop = last.scrolled;
+		},
 		closeTab: (path) => {
 			const index = tabs.findIndex((item) => pathOf(item) === path);
 			if (index === -1) return;
@@ -175,8 +246,9 @@ export const fileView = (root: HTMLElement): FileView => {
 			}
 			render();
 		},
+		reveal: () => mounted?.reveal?.(),
 		inView: () => {
-			const active = tabs.find((item) => pathOf(item) === activePath);
+			const active = activeItem();
 			return active ? placeFor(active) : undefined;
 		},
 	};

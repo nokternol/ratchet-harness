@@ -14,6 +14,8 @@ export const HarnessCommandSchema = z.discriminatedUnion("type", [
 		highlight: z
 			.object({ fromLine: z.number().int(), toLine: z.number().int() })
 			.optional(),
+		/** The owner went there themselves, so they may want to go back. */
+		asked: z.literal(true).optional(),
 	}),
 	z.object({
 		type: z.literal("SHOW_DIFF"),
@@ -31,6 +33,25 @@ export const HarnessCommandSchema = z.discriminatedUnion("type", [
 		title: z.string(),
 		text: z.string(),
 	}),
+	/** The decision in view no longer waits for them, and why. */
+	z.object({ type: z.literal("WITHDRAW"), text: z.string() }),
+	z.object({
+		type: z.literal("SHOW_NAME"),
+		name: z.string(),
+		/** The likely declarations first. */
+		places: z.array(
+			z.object({
+				path: z.string(),
+				line: z.number().int(),
+				text: z.string(),
+				declares: z.boolean(),
+			}),
+		),
+		/** How many more places there are. */
+		more: z.number().int(),
+		/** Why the search did not work. */
+		problem: z.string().optional(),
+	}),
 	z.object({ type: z.literal("SHUTDOWN") }),
 ]);
 
@@ -42,7 +63,15 @@ export const UiEventSchema = z.discriminatedUnion("type", [
 		action: z.enum(["approve", "reply"]),
 		text: z.string().optional(),
 	}),
-	z.object({ type: z.literal("REQUEST_FILE"), path: z.string() }),
+	z.object({
+		type: z.literal("REQUEST_FILE"),
+		path: z.string(),
+		line: z.number().int().positive().optional(),
+	}),
+	z.object({
+		type: z.literal("FIND_NAME"),
+		name: z.string().regex(/^[^\r\n\0]{1,100}$/),
+	}),
 	z.object({
 		type: z.literal("OPEN_IN_EDITOR"),
 		path: z.string(),
