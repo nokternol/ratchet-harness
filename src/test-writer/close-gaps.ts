@@ -11,7 +11,7 @@ import {
 } from "../core/index.ts";
 import { anyTestText } from "./any-test-text.ts";
 import { writtenByOneOf } from "./test-writer.ts";
-import type { WriteTestsRequest } from "./test-writer-types.ts";
+import type { TestTry, WriteTestsRequest } from "./test-writer-types.ts";
 
 const GapsSchema = z.object({
 	tests: z.array(
@@ -119,6 +119,7 @@ export const closeGaps =
 		judge,
 		models,
 		mayWrite = () => true,
+		onTry,
 		...tools
 	}: Pick<
 		WriteTestsRequest,
@@ -128,13 +129,15 @@ export const closeGaps =
 		/** Those that may write the tests, cheapest first. */
 		readonly models: readonly LlmClient[];
 		readonly mayWrite?: (path: string) => boolean;
+		readonly onTry?: (slice: CompiledSlice, record: TestTry) => void;
 	}) =>
 	async (
-		{ alm, harness }: CompiledSlice,
+		slice: CompiledSlice,
 		survivors: FailurePacket,
 		/** Every test file that judges the slice so far. */
 		tests: readonly string[],
 	): Promise<string | undefined> => {
+		const { alm, harness } = slice;
 		const [first] = tests;
 		if (!first) return undefined;
 		const file = freePath(tools.repoRoot, first);
@@ -171,6 +174,7 @@ export const closeGaps =
 		const written = await writtenByOneOf(models, {
 			...tools,
 			file,
+			onTry: (record) => onTry?.(slice, record),
 			list: {
 				contracts: new Map(),
 				language: `Repeat the helpers that you need from ${first}:\n${read(first)}`,

@@ -16,6 +16,17 @@ export interface TestList {
 	readonly files: ReadonlyMap<string, ListedFile>;
 }
 
+/** One try of one model at a test file. */
+export interface TestTry {
+	readonly file: string;
+	/** The model's place among those that may write tests, from 0. */
+	readonly writer: number;
+	/** Counted from 1 for each model. */
+	readonly attempt: number;
+	/** Why it was refused. None when it was kept. */
+	readonly faults: readonly string[];
+}
+
 export interface WriteTestsRequest {
 	readonly file: string;
 	readonly list: TestList;
@@ -31,6 +42,8 @@ export interface WriteTestsRequest {
 	/** How this language's test files are read. */
 	readonly testText?: TestTextRules | undefined;
 	readonly advice?: readonly Advice[] | undefined;
+	/** Told of each try as it ends, refused or not. */
+	readonly onTry?: ((record: Omit<TestTry, "writer">) => void) | undefined;
 }
 
 export type Written =

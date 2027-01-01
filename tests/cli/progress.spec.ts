@@ -166,3 +166,36 @@ it("ends with each part not built, why, and all that waits for it", () => {
 		"  Waiting for it: logout, report",
 	]);
 });
+
+it("tells of each refused try at the tests, and why", () => {
+	const build = aBuild();
+	build.told.start(login);
+	build.after(16).testTried(
+		{
+			file: "tests/login.spec.ts",
+			writer: 0,
+			attempt: 1,
+			faults: ['No test is called "A"', 'No test is called "B"'],
+		},
+		"small",
+	);
+	expect(build.last()).toBe(
+		'  tests 1/3 small 16s, 2 faults: No test is called "A"',
+	);
+});
+
+it("says once that the tests are written, for all their tries", () => {
+	const build = aBuild();
+	build.told.start(login);
+	build.after(16).testTried(
+		{
+			file: "tests/login.spec.ts",
+			writer: 0,
+			attempt: 1,
+			faults: ["x"],
+		},
+		"small",
+	);
+	build.after(20).testsWritten();
+	expect(build.last()).toBe("  its tests written, 36s");
+});

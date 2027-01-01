@@ -6,6 +6,7 @@ import {
 	type TryRecord,
 } from "../execution/index.ts";
 import { StepKind } from "../ratchet/index.ts";
+import { type TestTry, TRIES_AT_TESTS } from "../test-writer/index.ts";
 
 /** The most characters of one line. */
 const WIDTH = 80;
@@ -79,6 +80,8 @@ export const progress = ({
 	let left = total;
 	let partAt = startedAt;
 	let lineAt = startedAt;
+	/** When work on this part's tests began, for the one time that sums up all their tries. */
+	let testsAt = startedAt;
 	let isOpen = false;
 	let tier = 0;
 	let tries = 0;
@@ -114,6 +117,7 @@ export const progress = ({
 		start: (slice: CompiledSlice) => {
 			partAt = now();
 			lineAt = partAt;
+			testsAt = partAt;
 			isOpen = true;
 			tier = 0;
 			tries = 0;
@@ -123,7 +127,19 @@ export const progress = ({
 			say(`[${place}/${total}] ${slice.id}: ${nameOf(slice, 0)}`);
 		},
 
-		testsWritten: () => say(`  its tests written, ${sinceLastLine()}`),
+		testsWritten: () => {
+			say(`  its tests written, ${lasting(now() - testsAt)}`);
+			lineAt = now();
+		},
+
+		/** A try that is kept needs no line, as the tests are then written. */
+		testTried: ({ attempt, faults }: TestTry, name: string) => {
+			const [first] = faults;
+			if (first === undefined) return;
+			const head = `  tests ${attempt}/${TRIES_AT_TESTS} ${name} ${sinceLastLine()}, `;
+			const what = `${plural(faults.length, "fault")}: ${oneLine(first)}`;
+			say(`${head}${cut(what, WIDTH - head.length)}`);
+		},
 
 		tried: (slice: CompiledSlice, record: TryRecord) => {
 			if (record.tier !== tier) tries = 0;

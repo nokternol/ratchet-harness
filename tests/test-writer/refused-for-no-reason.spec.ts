@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import type { ListedFile } from "../../src/core/index.ts";
 import { typescriptTestText } from "../../src/packs/typescript/test-text.ts";
+import type { TestTry } from "../../src/test-writer/index.ts";
 import { runFaults } from "../../src/test-writer/test-faults.ts";
 import { writtenByOneOf } from "../../src/test-writer/test-writer.ts";
 import { aModel } from "../support/a-model.ts";
@@ -29,6 +30,7 @@ const handIn = async (
 	contract = "export declare const total: (a: number, b: number) => number;",
 	there: Readonly<Record<string, string>> = {},
 ) => {
+	const tries: TestTry[] = [];
 	const repoRoot = aRepo();
 	for (const [path, text] of Object.entries(there))
 		putFile(repoRoot, path, text);
@@ -44,8 +46,9 @@ const handIn = async (
 		check: async () => ({ passed: true }),
 		runTests: async () => [{ name: "Adds two times", state: "failed" }],
 		testText: typescriptTestText,
+		onTry: (record) => tries.push(record),
 	});
-	return { result, repoRoot };
+	return { result, tries, repoRoot };
 };
 
 it("takes a test whose name differs only in its capitals", () => {
@@ -98,6 +101,35 @@ it("puts the stand-in in place, and not the bare contract", async () => {
 	expect(readFileSync(join(repoRoot, "src/total.ts"), "utf8")).toContain(
 		"= undefined as never;",
 	);
+});
+
+it("tells of every try at a test file, and why it was refused", async () => {
+	const good = reply("Adds two times");
+	const { tries } = await handIn([
+		aModel("no", "no", "no"),
+		aModel(reply("Something else"), good),
+	]);
+	expect(
+		tries.map(({ writer, attempt, faults }) => [writer, attempt, faults[0]]),
+	).toEqual([
+		[0, 1, "Reply is not valid JSON"],
+		[0, 2, "Reply is not valid JSON"],
+		[0, 3, "Reply is not valid JSON"],
+		[1, 1, 'No test is called "Adds two times"'],
+		[1, 2, undefined],
+	]);
+});
+
+it("tells of a model that gave no answer", async () => {
+	const { tries } = await handIn([aModel()]);
+	expect(tries).toEqual([
+		{
+			file,
+			writer: 0,
+			attempt: 1,
+			faults: ["The model has no more replies"],
+		},
+	]);
 });
 
 it.each([

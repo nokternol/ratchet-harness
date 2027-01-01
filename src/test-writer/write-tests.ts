@@ -26,7 +26,7 @@ import type {
 	Written,
 } from "./test-writer-types.ts";
 
-const MAX_TRIES = 3;
+export const MAX_TRIES = 3;
 const ReplySchema = z.object({ content: z.string() });
 
 const SYSTEM_PROMPT = `You write a single test file to match the given contract, test language, and test entries.
@@ -209,6 +209,8 @@ const writeUntilFaithful = async (
 	let user = basePrompt;
 	let faults: string[] = [];
 	for (let tries = 0; tries < MAX_TRIES; tries += 1) {
+		const tell = () =>
+			request.onTry?.({ file: request.file, attempt: tries + 1, faults });
 		let reply: string;
 		try {
 			reply = await request.model.complete({
@@ -218,16 +220,22 @@ const writeUntilFaithful = async (
 			});
 		} catch (error) {
 			/** Asking the same model again would not help, but another may do it. */
-			return [error instanceof Error ? error.message : String(error)];
+			faults = [error instanceof Error ? error.message : String(error)];
+			tell();
+			return faults;
 		}
 		const reading = readReply(objectIn(reply), ReplySchema);
 		if (reading.ok) {
 			attempt.write(reading.value.content);
 			const earlier = faults;
 			faults = await checkWrittenFile(request, listed, reading.value.content);
+			tell();
 			const isStuck = onlyPassTooSoon(faults) && onlyPassTooSoon(earlier);
 			if (faults.length === 0 || isStuck) return faults;
-		} else faults = [reading.problem];
+		} else {
+			faults = [reading.problem];
+			tell();
+		}
 		user = buildRetryPrompt(basePrompt, reply, faults);
 	}
 	return faults;

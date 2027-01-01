@@ -17,7 +17,12 @@ import {
 	userModels,
 } from "../models/index.ts";
 import { readPlanFile } from "../planning/index.ts";
-import { closeGaps, testListIn, testWriter } from "../test-writer/index.ts";
+import {
+	closeGaps,
+	type TestTry,
+	testListIn,
+	testWriter,
+} from "../test-writer/index.ts";
 import type { Ending, Place } from "./command-types.ts";
 import { isLanguagePack, loadPack } from "./load-pack.ts";
 import { passStore } from "./pass-store.ts";
@@ -150,9 +155,8 @@ export const run = async (
 			exitCode: 2,
 			text: `Install what this plan's checks need first: ${missing.join("; ")}`,
 		};
-	const writers = modelsFor(models, "T2_INTEGRATION").map(
-		({ client }) => client,
-	);
+	const testModels = modelsFor(models, "T2_INTEGRATION");
+	const writers = testModels.map(({ client }) => client);
 	const tools = testTools({ packFor, runTool, repoRoot, lockName });
 	const { slices, execution_order } = plan;
 	const told = progress({
@@ -162,19 +166,27 @@ export const run = async (
 		say,
 		nameOf,
 	});
+	const onTestTry = (_: CompiledSlice, record: TestTry): void =>
+		told.testTried(record, testModels[record.writer]?.name ?? "unknown");
 	const report = await runPlan({
 		plan,
 		repoRoot,
 		lockName,
 		runTool,
 		packFor,
-		prepare: testWriter({ ...tools, list: tests.value, models: writers }),
+		prepare: testWriter({
+			...tools,
+			list: tests.value,
+			models: writers,
+			onTry: onTestTry,
+		}),
 		addTests: closeGaps({
 			...tools,
 			judge: strongest,
 			mayWrite: (path) =>
 				protectedWrites([path], protects, matchesPath).length === 0,
 			models: writers,
+			onTry: onTestTry,
 		}),
 		onTestsAdded: (id, files) =>
 			say(
