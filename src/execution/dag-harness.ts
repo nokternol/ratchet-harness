@@ -5,6 +5,8 @@ export const runDagHarness = async (run: {
 	readonly plan: ExecutionPlan;
 	/** Slices that are known to pass, which are not built. */
 	readonly passing?: readonly string[];
+	/** The one slice to build. The rest are left as they are. */
+	readonly only?: string | undefined;
 	readonly build: (
 		slice: CompiledSlice,
 		pendingOracles: readonly string[],
@@ -18,6 +20,7 @@ export const runDagHarness = async (run: {
 	const report: { id: string; outcome: SliceOutcome }[] = [];
 
 	for (const id of run.plan.execution_order) {
+		if (run.only !== undefined && id !== run.only) continue;
 		const slice = slices.get(id);
 		if (slice === undefined) continue;
 

@@ -7,6 +7,7 @@ import {
 	readReply,
 	SETTINGS_FILE,
 } from "../core/index.ts";
+import { type Call, callInFull } from "../diagnostics/index.ts";
 import type { TryRecord } from "../execution/index.ts";
 import { formatMinimalFixTask } from "../gates/index.ts";
 import { StepKind } from "../ratchet/index.ts";
@@ -31,6 +32,30 @@ export const needsLookBack = (tries: readonly TryRecord[]): boolean =>
 		({ next }) =>
 			next?.kind === StepKind.escalate || next?.kind === StepKind.abort,
 	);
+
+/** What a replay of a slice showed. */
+export interface Replayed {
+	readonly said: string;
+	readonly calls: readonly Call[];
+}
+
+/** What a slice's trace showed. */
+export interface LookedBack {
+	readonly text: string;
+	readonly cause: Finding["cause"];
+}
+
+/** What was seen of a slice's work besides the tries at its code. */
+export interface Seen {
+	/** The text of its own files before it was built. Null is a file that was not there. */
+	readonly start?: Readonly<Record<string, string | null>> | undefined;
+	/** Every call made for it, in order. */
+	readonly calls: readonly Call[];
+	/** What each refused try at its tests was refused for, and why it stopped. */
+	readonly notes: readonly string[];
+	/** Does the slice again in a copy, and tells what happens. */
+	readonly replay?: (() => Promise<Replayed>) | undefined;
+}
 
 const shorten = (text: string): string => {
 	if (text.length <= MOST_CHARACTERS) return text;
@@ -62,10 +87,13 @@ const troubledModels = (tries: readonly TryRecord[]): TryRecord[][] =>
 		.map((tier) => tries.filter((record) => record.tier === tier))
 		.filter(needsLookBack);
 
-const ask = async (
+const askWhy = async (
 	slice: CompiledSlice,
 	tries: readonly TryRecord[],
 	model: LlmClient,
+	{ start, calls, notes }: Seen,
+	/** What a replay showed, once there has been one. */
+	replayed?: Replayed,
 ): Promise<Finding> => {
 	const reply = await model.complete({
 		system: LOOK_BACK_PROMPT,
@@ -75,6 +103,19 @@ const ask = async (
 			...troubledModels(tries)
 				.flatMap(signsOfTheLimit)
 				.map((sign) => `A sign seen by the harness: ${sign}`),
+			...(start
+				? [`Its files before any try: ${shorten(JSON.stringify(start))}`]
+				: []),
+			...notes.map((note) => `Seen by the harness: ${note}`),
+			...calls.map((call) => `A call: ${callInFull(call)}`),
+			...(replayed
+				? [
+						`The same work was then done again in a copy: ${JSON.stringify(shorten(replayed.said))}`,
+						...replayed.calls.map(
+							(call) => `A call made in the copy: ${callInFull(call)}`,
+						),
+					]
+				: []),
 		].join("\n\n"),
 		jsonMode: true,
 	});
@@ -111,6 +152,18 @@ const WHO = {
 const proposal = (advice: Advice, name: string): string =>
 	`- Advice that may help next time: ${JSON.stringify(advice)}\n  Show the owner. If they agree, add it to "advice" on ${name} in the model list or, if any model would need it, in ${SETTINGS_FILE}.`;
 
+/** Asks for the cause. When the record does not show it, the work is replayed, and the question is put once more. */
+const judge = async (
+	slice: CompiledSlice,
+	tries: readonly TryRecord[],
+	model: LlmClient,
+	seen: Seen,
+): Promise<Finding> => {
+	const first = await askWhy(slice, tries, model, seen);
+	if (first.cause !== "unknown" || !seen.replay) return first;
+	return askWhy(slice, tries, model, seen, await seen.replay());
+};
+
 /** Finds why a slice did not go as meant. A model is asked only when the cause is not plain. */
 export const lookBack = async (
 	slice: CompiledSlice,
@@ -118,18 +171,26 @@ export const lookBack = async (
 	model: LlmClient,
 	/** The user's name for the model that made a try. */
 	nameOf: (tier: number) => string = (tier) => `model ${tier + 1}`,
-): Promise<string> => {
+	seen: Seen = { calls: [], notes: [] },
+): Promise<LookedBack> => {
 	const causes = troubledModels(tries).map((own) => plainCause(slice, own));
 	const plain = causes.flat().map((cause) => `- ${cause}`);
-	if (causes.every((found) => found.length > 0))
-		return [`${slice.id}: the cause is plain`, ...plain].join("\n");
+	const isPlain = causes.length > 0 && causes.every((one) => one.length > 0);
+	if (isPlain) {
+		const isOurs = troubledModels(tries).some(
+			(own) => faultsByRule(slice, own).length > 0,
+		);
+		const text = [`${slice.id}: the cause is plain`, ...plain].join("\n");
+		return { text, cause: isOurs ? "harness" : "model" };
+	}
 	try {
-		const { cause, finding, evidence, mend, advice } = await ask(
+		const { cause, finding, evidence, mend, advice } = await judge(
 			slice,
 			tries,
 			model,
+			seen,
 		);
-		return [
+		const text = [
 			`${slice.id}: ${WHO[cause]}`,
 			`- ${finding}`,
 			`- Shown by: ${evidence}`,
@@ -139,11 +200,13 @@ export const lookBack = async (
 				: []),
 			...plain,
 		].join("\n");
+		return { text, cause };
 	} catch (error) {
 		const reason = error instanceof Error ? error.message : String(error);
-		return [
+		const text = [
 			`${slice.id}: could not be looked back on: ${reason}`,
 			...plain,
 		].join("\n");
+		return { text, cause: "unknown" };
 	}
 };

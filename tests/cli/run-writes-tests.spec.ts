@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, globSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { replay } from "../../src/cli/replay.ts";
 import { run } from "../../src/cli/run.ts";
 import { writePlan } from "../../src/compiler/index.ts";
 import { aLockName } from "../support/a-lock.ts";
@@ -39,11 +40,16 @@ const aServerSaying = (reply: unknown) =>
 		}),
 	});
 
+/** The strongest model is also the judge. */
+const isLookBack = (asked: unknown): boolean =>
+	JSON.stringify(asked).includes("Look back at the log");
+
 /** Runs a plan whose test is only listed, with one model that writes the test and a cheaper one that writes the code. */
 const running = async (
 	sum: number,
 	harm: string | null = null,
 	files: Readonly<Record<string, string>> = {},
+	code = CODE,
 ) => {
 	const repoRoot = aProject({ ".gitignore": "node_modules\n", ...files });
 	execFileSync("git", ["init", "-q"], { cwd: repoRoot });
@@ -54,7 +60,7 @@ const running = async (
 	});
 	writePlan(repoRoot, aPlan({ slices: [slice] }), { words: WORDS });
 	const builder = await aServerSaying({
-		files: [{ path: "src/history.ts", content: CODE }],
+		files: [{ path: "src/history.ts", content: code }],
 	});
 	const writer = await aServerSaying({ content: testSaying(sum) });
 	const home = aRepo();
@@ -83,7 +89,7 @@ const running = async (
 		vi.unstubAllEnvs();
 	});
 	const { text } = await run("accounts", place, (line) => said.push(line));
-	return { text, said, builder, writer, repoRoot };
+	return { text, said, builder, writer, repoRoot, place };
 };
 
 it("builds a slice whose test was only listed", async () => {
@@ -101,13 +107,14 @@ it("builds a slice whose test was only listed", async () => {
 	});
 }, 60_000);
 
-it("builds nothing when the test cannot be written as listed", async () => {
+it("builds nothing when the test cannot be written as listed, and looks back on why", async () => {
 	const { builder, writer, repoRoot } = await running(121);
 	expect({
 		builds: builder.asked.length,
-		writes: writer.asked.length,
+		writes: writer.asked.filter((one) => !isLookBack(one)).length,
+		looksBack: writer.asked.filter(isLookBack).length,
 		test: existsSync(join(repoRoot, "tests/history.spec.ts")),
-	}).toEqual({ builds: 0, writes: 3, test: false });
+	}).toEqual({ builds: 0, writes: 3, looksBack: 1, test: false });
 }, 60_000);
 
 it("asks no model when a check has no tool", async () => {
@@ -128,4 +135,67 @@ it("goes on without a check that the project switches off, and says so", async (
 	expect(text).toContain(
 		"\nNo mutation check, as this project does without it: history",
 	);
+}, 60_000);
+
+it("does one step again without touching the project, and reports each call", async () => {
+	const { place, repoRoot, builder, writer } = await running(120);
+	const code = () => readFileSync(join(repoRoot, "src/history.ts"), "utf8");
+	const before = code();
+	const said: string[] = [];
+	const { exitCode, text } = await replay("accounts", "1", place, (line) =>
+		said.push(line),
+	);
+	expect({
+		exitCode,
+		asked: [builder.asked.length, writer.asked.length],
+	}).toEqual({ exitCode: 0, asked: [2, 2] });
+	expect(said).toEqual(
+		expect.arrayContaining([
+			expect.stringMatching(/ model writer: .*gave \d+ characters$/),
+			expect.stringMatching(/ model builder: .*gave \d+ characters$/),
+		]),
+	);
+	expect(text).toMatch(/model writer: 1 calls[\s\S]*no call running/);
+	expect(code()).toBe(before);
+	const [log] = globSync(
+		join(place.cacheFolder, "replays/*/history.calls.jsonl"),
+	);
+	expect(readFileSync(log ?? "", "utf8")).toContain("adds the times");
+}, 60_000);
+
+it("lists the steps when it is not told which one to replay", async () => {
+	const { place } = await running(121);
+	expect(await replay("accounts", "", place, () => {})).toEqual({
+		exitCode: 2,
+		text: "Say which step to replay: ratchet replay accounts <step>\n  1 history",
+	});
+}, 60_000);
+
+const tracesIn = ({ cacheFolder }: { readonly cacheFolder: string }) =>
+	globSync(join(cacheFolder, "runs/*/*.jsonl")).map((path) => basename(path));
+
+it("clears the trace of a slice that passes", async () => {
+	const { place } = await running(120);
+	expect(tracesIn(place)).toEqual([]);
+}, 60_000);
+
+it("keeps the trace of a slice whose look back found no cause", async () => {
+	const { place, said } = await running(121);
+	expect(tracesIn(place)).toEqual(["history.calls.jsonl"]);
+	expect(said.at(-1)).toContain("Its trace is kept for the next look back");
+}, 60_000);
+
+it("replays a slice from how it was when it went wrong", async () => {
+	const left = "export const total = (_: readonly number[]): number => 0;";
+	const wrong = "export const total = (_: readonly number[]): number => 1;\n";
+	const { place, builder } = await running(
+		120,
+		null,
+		{ "src/history.ts": `${left}\n` },
+		wrong,
+	);
+	putFile(place.repoRoot, "src/history.ts", CODE);
+	const before = builder.asked.length;
+	await replay("accounts", "history", place, () => {});
+	expect(JSON.stringify(builder.asked[before])).toContain(left);
 }, 60_000);

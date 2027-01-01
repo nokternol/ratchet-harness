@@ -1,10 +1,14 @@
 import { expect, it } from "vitest";
 import type { TryRecord } from "../../src/execution/execution-types.ts";
-import { lookBack, needsLookBack } from "../../src/look-back/look-back.ts";
+import * as looking from "../../src/look-back/look-back.ts";
 import { PASSED } from "../support/a-build.ts";
 import { aModel } from "../support/a-model.ts";
 import { aPacket } from "../support/a-packet.ts";
 import { aSlice } from "../support/a-plan.ts";
+
+const { needsLookBack } = looking;
+const lookBack = async (...given: Parameters<typeof looking.lookBack>) =>
+	(await looking.lookBack(...given)).text;
 
 const slice = aSlice({ id: "login" });
 const upFor = (reason: string) => ({ kind: "ESCALATE_TIER", reason }) as const;
@@ -62,6 +66,32 @@ it("does not blame the harness for a file that the model could open itself", asy
 	expect(await lookBack(harder, tries, aModel(verdict("model")))).toMatch(
 		/the model had all it needed/,
 	);
+});
+
+const refusedTests = { calls: [], notes: ['No test is called "A"'] };
+
+it("looks back on work that failed before any try at the code", async () => {
+	const judge = aModel(verdict("harness"));
+	expect(await lookBack(slice, [], judge, undefined, refusedTests)).toMatch(
+		/the harness is at fault/,
+	);
+	expect(judge.asked[0]?.user).toContain('No test is called "A"');
+});
+
+it("replays the work only when the record does not show the cause", async () => {
+	const replays: string[] = [];
+	const replay = async () => {
+		replays.push("one");
+		return { said: "model small: no answer yet", calls: [] };
+	};
+	const seen = { ...refusedTests, replay };
+	await lookBack(slice, [], aModel(verdict("plan")), undefined, seen);
+	expect(replays).toEqual([]);
+	const judge = aModel(verdict("unknown"), verdict("harness"));
+	const said = await lookBack(slice, [], judge, undefined, seen);
+	expect(said).toMatch(/the harness is at fault/);
+	expect(replays).toEqual(["one"]);
+	expect(judge.asked[1]?.user).toContain("model small: no answer yet");
 });
 
 it("asks about one model though the cause is plain for another", async () => {

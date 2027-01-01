@@ -4,6 +4,9 @@ Ratchet is in alpha until 1.0.0, so a new version may ask you to change somethin
 
 ## Next
 
+- **`ratchet replay <plan> <step>` shows what happens in one step.** It does the step again in a copy of the project, and reports every model call, every command and every silence.
+- **Every run keeps a trace of each step:** each call as it starts and as it ends, with what was sent and what came back. It is cleared when the step goes as meant, or once a look back has found the cause. When that is Ratchet itself, it stays, and the run says how to raise it.
+- **The look back covers the writing of tests too,** and reads every call. When that does not show the cause, it replays the step.
 - **You can see each refused try at writing tests,** with the model, the time and the reason. Before, a build could say nothing for minutes.
 - **Four faults that refused good tests are gone:** a name with other capitals, a stand-in that a browser cannot import, one that an earlier run left behind, and a file under test that is reached through a helper.
 

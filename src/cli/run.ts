@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describeProblem, readPlan, readWords } from "../compiler/index.ts";
 import {
@@ -7,9 +7,16 @@ import {
 	type LanguagePack,
 	matchesPath,
 } from "../core/index.ts";
+import { type Call, recorder } from "../diagnostics/index.ts";
 import { runPlan, SliceStatus } from "../execution/index.ts";
 import { type GateSetup, toolRunner } from "../gates/index.ts";
-import { lookBack, needsLookBack, openRunLog } from "../look-back/index.ts";
+import {
+	lookBackPhase,
+	openRunLog,
+	type Replayed,
+	traceFolder,
+	type Watched,
+} from "../look-back/index.ts";
 import {
 	modelsFor,
 	strongestOf,
@@ -29,14 +36,29 @@ import { passStore } from "./pass-store.ts";
 import { isAmended, planFile } from "./plan-place.ts";
 import { progress } from "./progress.ts";
 import { testTools } from "./test-tools.ts";
+import { VERSION } from "./version.ts";
 import { protectedWrites, withLimits } from "./with-limits.ts";
 import { withoutUnused } from "./without-unused.ts";
+
+const RATCHET = "https://github.com/nokternol/ratchet-harness";
+const BETWEEN_PARTS = "_between";
 
 /** Names the model that made a try. */
 const namesOf =
 	(models: readonly UserModel[]) =>
 	({ complexity }: CompiledSlice, tier: number): string =>
 		modelsFor(models, complexity)[tier]?.name ?? "unknown";
+
+/** The files that a slice may write or is judged by, as they are now. */
+const startOf = ({ harness }: CompiledSlice, repoRoot: string) =>
+	Object.fromEntries(
+		[...harness.allowed_write_globs, ...harness.readonly_oracle_paths].map(
+			(path) => {
+				const file = join(repoRoot, path);
+				return [path, existsSync(file) ? readFileSync(file, "utf8") : null];
+			},
+		),
+	);
 
 /** Refuses, before any model is asked, a plan that would write what the project protects. */
 const heldBack = (
@@ -67,6 +89,7 @@ const endingOf = (
 	lines: readonly string[],
 	leftOut: readonly string[],
 	logFolder: string,
+	only: string | undefined,
 ): Ending => {
 	const isDone = report.every(
 		({ outcome }) =>
@@ -78,10 +101,15 @@ const endingOf = (
 		text: [
 			...lines,
 			...leftOut,
-			...(isDone
-				? []
+			...(isDone || only
+				? only
+					? [
+							`Every call is in ${logFolder}, with what was sent and what came back`,
+						]
+					: []
 				: [
-						`Investigate each part not built before you go on. No model here can take it further. Every try is in ${logFolder}`,
+						`Investigate each part not built before you go on. No model here can take it further`,
+						`To see all that happens in one, run: ratchet replay ${planId} <part>`,
 						`If the plan is at fault, mend ${planFile(planId)}, then run: ratchet next ${planId}. The owner approves the change, and what is built already is kept`,
 						`If not, mend what stopped it, then run: ratchet run ${planId}`,
 					]),
@@ -93,8 +121,27 @@ export const run = async (
 	planId: string,
 	{ repoRoot, cacheFolder, lockName, timeoutMs, modelList, env }: Place,
 	say: (line: string) => void,
-	/** Whether to check again what passed before. */
-	fresh = false,
+	{
+		fresh = false,
+		only,
+		onCall,
+		onEnd,
+		replayStep,
+		traces = traceFolder(join(cacheFolder, "runs"), repoRoot, planId),
+	}: {
+		/** The folder that keeps the traces. */
+		readonly traces?: string;
+		/** Whether to check again what passed before. */
+		readonly fresh?: boolean;
+		/** The one part to build, to see what happens. */
+		readonly only?: string;
+		/** Told of each call to a model and each command, as it starts and as it ends. */
+		readonly onCall?: (call: Call) => void;
+		/** Does one part again in a copy, and tells what happens. The look back uses it when the record does not show the cause. */
+		readonly replayStep?: (id: string) => Promise<Replayed>;
+		/** Given every call, and how long the run took in milliseconds. */
+		readonly onEnd?: (calls: readonly Call[], took: number) => void;
+	} = {},
 ): Promise<Ending> => {
 	const result = readPlan(repoRoot, planId);
 	if (!result.ok)
@@ -112,17 +159,23 @@ export const run = async (
 	const tests = testListIn(words.ok ? words.plan : "");
 	if (!tests.ok) return { exitCode: 2, text: tests.problems.join("\n") };
 	const gatesFor = await loadPack(repoRoot);
-	const models = userModels({ listPath: modelList, env, timeoutMs });
+	const listed = userModels({ listPath: modelList, env, timeoutMs });
+	const nameOf = namesOf(listed);
+	const log = openRunLog(traces);
+	/** The part being built. Calls made between parts are kept under a name that no part can have. */
+	let building = BETWEEN_PARTS;
+	const recording = recorder((call) => {
+		log.keepCall(building, call);
+		onCall?.(call);
+	});
+	const models = listed.map((model) => ({
+		...model,
+		client: recording.model(model.name, model.client),
+	}));
 	/** The list is cheapest first, and the strongest is the best judge of why another is stuck. */
 	const strongest = strongestOf(models);
 
-	const nameOf = namesOf(models);
-	const startedAt = new Date().toISOString().replaceAll(":", "-");
-	const log = openRunLog(
-		join(cacheFolder, "runs", `${startedAt}-${planId}-${process.pid}`),
-		nameOf,
-	);
-	const runTool = toolRunner(timeoutMs);
+	const runTool = recording.tool(toolRunner(timeoutMs));
 	const packFor = (setup: GateSetup): LanguagePack => {
 		const pack = gatesFor(setup);
 		if (!isLanguagePack(pack))
@@ -157,6 +210,7 @@ export const run = async (
 		};
 	const testModels = modelsFor(models, "T2_INTEGRATION");
 	const writers = testModels.map(({ client }) => client);
+	const writerName = (writer: number) => testModels[writer]?.name ?? "unknown";
 	const tools = testTools({ packFor, runTool, repoRoot, lockName });
 	const { slices, execution_order } = plan;
 	const told = progress({
@@ -166,10 +220,22 @@ export const run = async (
 		say,
 		nameOf,
 	});
-	const onTestTry = (_: CompiledSlice, record: TestTry): void =>
-		told.testTried(record, testModels[record.writer]?.name ?? "unknown");
+	/** What was seen of each part, for the look back. */
+	const watched = new Map<string, Watched>();
+	const onTestTry = ({ id }: CompiledSlice, record: TestTry): void => {
+		const name = writerName(record.writer);
+		told.testTried(record, name);
+		const part = watched.get(id);
+		if (!part || record.faults.length === 0) return;
+		part.notes.push(
+			`Try ${record.attempt} at ${record.file} by ${name} was refused: ${record.faults.join("; ")}`,
+		);
+		/** A model had to hand it on. */
+		part.isTroubled ||= record.writer > 0;
+	};
 	const report = await runPlan({
 		plan,
+		only,
 		repoRoot,
 		lockName,
 		runTool,
@@ -194,33 +260,55 @@ export const run = async (
 			),
 		modelsFor: (grade) => modelsFor(models, grade).map(({ client }) => client),
 		triageModel: strongest,
-		passes: passStore({
-			...{ repoRoot, cacheFolder, runTool, plan, fresh },
-			words: approved,
+		...(!only && {
+			passes: passStore({
+				...{ repoRoot, cacheFolder, runTool, plan, fresh },
+				words: approved,
+			}),
 		}),
 		onLooking: told.looking,
 		onReady: told.ready,
-		onStart: told.start,
+		onStart: (slice) => {
+			building = slice.id;
+			log.keepStart(slice.id, startOf(slice, repoRoot));
+			watched.set(slice.id, { notes: [], isTroubled: false });
+			told.start(slice);
+		},
 		onTestsWritten: told.testsWritten,
 		onTry: (slice, record) => {
 			log.keep(slice, record);
 			told.tried(slice, record);
 		},
 		onStopped: log.keepWork,
-		onOutcome: told.ended,
+		onOutcome: (id, outcome) => {
+			building = BETWEEN_PARTS;
+			const part = watched.get(id);
+			if (part && outcome.status === SliceStatus.stopped) {
+				part.isTroubled = true;
+				part.notes.push(`It stopped: ${outcome.reason}`);
+			}
+			told.ended(id, outcome);
+		},
 	});
-	const troubled = log.all().filter(({ tries }) => needsLookBack(tries));
-	if (troubled.length > 0) {
-		say("Looking back at what did not go as meant");
-		const findings = await Promise.all(
-			troubled.map(({ slice, tries }) =>
-				lookBack(slice, tries, strongest, (tier) => nameOf(slice, tier)),
-			),
-		);
-		for (const finding of findings) say(finding);
-		if (!log.problem()) say(`Every try is kept in ${log.folder}`);
+	onEnd?.(recording.calls(), recording.at());
+	/** One part done again is watched, not looked back on, and its trace is for whoever asked. */
+	if (!only) {
+		await lookBackPhase({
+			...{ slices, report, watched, log, nameOf, replayStep, say },
+			raise: (id) =>
+				`- Ratchet ${VERSION} is at fault, not your project. Raise it, or a pull request that mends it, at ${RATCHET}. Take out what is private first\n- Its trace is kept, so a mended Ratchet can be tried on it: ratchet replay ${planId} ${id}`,
+			judge: strongest,
+		});
+		log.clearTrace(BETWEEN_PARTS);
 	}
 	const problem = log.problem();
 	if (problem) say(`The log could not all be kept: ${problem}`);
-	return endingOf(report, planId, told.ending(log.workOf), leftOut, log.folder);
+	return endingOf(
+		report,
+		planId,
+		told.ending(log.workOf),
+		leftOut,
+		log.folder,
+		only,
+	);
 };

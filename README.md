@@ -225,9 +225,24 @@ An update replaces the harness's own guidance, so never edit that. Put yours in 
 
 `tries` and `mutationScore` in `ratchet.json` set your own limits for each kind of work, such as `"tries": { "T1": 5 }`. The defaults come from trials of a few models on one project, so change them to suit yours.
 
+## When a build goes wrong
+
+`ratchet replay <plan> <step>` does one step of an approved plan again and reports what happens. Give the step's name or number. With no step, it lists them.
+
+- It works in a copy, so your project is not touched. The step's own files start as its trace says they were or, with no trace, as you last committed them. Everything else is as it is now.
+- It prints each model call and each command of a second or more as it ends, and says every 30 seconds what has not answered yet.
+- It ends with where the time went, call by call, and how long nothing was running.
+- It looks for no fault in particular, and names no cause. The folder it prints holds every call, with what was sent and what came back.
+
+`ratchet run` keeps the same trace of each step. It clears the trace of a step that goes as meant. At the end it looks back at each of the others: it reads the trace, replays the step if that does not show the cause, tells you what to mend, then clears the trace. A trace that did not show the cause, or that a broken run left, stays for the next look back.
+
+When Ratchet itself is at fault, the trace stays until a later version passes that step. [Raise it](https://github.com/nokternol/ratchet-harness/issues), or send a pull request: `ratchet replay` with your mended copy shows whether it works. Nothing is sent for you, and a trace holds your code, so take out what is private first.
+
+A replay asks your models again, so it costs what the step costs.
+
 ## What leaves your machine
 
-The reviewer is sent your request, the plan, the names of the project's files, and the text of the files that the plan names, and of the build files at the project's root. To check a finding, it may ask for any other file, or for the lines that hold a word. If you change the plan by replying, it is also sent what you and the agent said about it. The builders are sent the files they work on. A file that git ignores is never sent to the reviewer. `ratchet update` asks GitHub for the newest version, and so does starting a plan, at most once a day. Neither sends anything about you or the project. Set `"updates": false` in `ratchet.json` to stop the daily one.
+`ratchet replay` sends what `ratchet run` sends for that step. The reviewer is sent your request, the plan, the names of the project's files, and the text of the files that the plan names, and of the build files at the project's root. To check a finding, it may ask for any other file, or for the lines that hold a word. If you change the plan by replying, it is also sent what you and the agent said about it. The builders are sent the files they work on. A file that git ignores is never sent to the reviewer. `ratchet update` asks GitHub for the newest version, and so does starting a plan, at most once a day. Neither sends anything about you or the project. Set `"updates": false` in `ratchet.json` to stop the daily one.
 
 ## Limits
 

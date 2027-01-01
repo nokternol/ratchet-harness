@@ -40,6 +40,8 @@ const Grade = ComplexityGradeSchema.enum;
 
 export interface PlanRun {
 	readonly plan: ExecutionPlan;
+	/** The one slice to build, when it is not all of them. */
+	readonly only?: string | undefined;
 	readonly repoRoot: string;
 	readonly packFor: PackFor;
 	readonly runTool: RunTool;
@@ -220,6 +222,7 @@ export const runPlan = async (run: PlanRun) => {
 	return runDagHarness({
 		plan,
 		passing,
+		only: run.only,
 		...(run.onOutcome ? { onOutcome: run.onOutcome } : {}),
 		build: async (slice, pendingOracles) => {
 			run.onStart?.(slice);

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, globSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { run } from "../../src/cli/run.ts";
@@ -71,7 +71,7 @@ const setUp = async ({
 		env: {},
 	};
 	const running = (name = "accounts", fresh = false) =>
-		run(name, place, (line) => said.push(line), fresh);
+		run(name, place, (line) => said.push(line), { fresh });
 	return { repoRoot, home, asked, said, running };
 };
 
@@ -207,17 +207,11 @@ it("asks the last model listed why another is stuck", async () => {
 	});
 });
 
-it("looks back on a slice that stopped, and says where its log is", async () => {
-	const { running, said } = await setUp({ writes: "goodbye" });
+it("says how to raise a fault of its own, and keeps the trace that shows it", async () => {
+	const { running, said, home } = await setUp({ writes: "goodbye" });
 	await running();
-	const folder = /kept in (.*)$/.exec(said.at(-1) ?? "")?.[1] ?? "";
-	const [first = ""] = readFileSync(join(folder, "login.jsonl"), "utf8").split(
-		"\n",
-	);
-	expect(JSON.parse(first)).toMatchObject({
-		model: "home",
-		sent: expect.stringContaining("it must say hello"),
-	});
+	expect(said.at(-1)).toContain("is at fault, not your project");
+	expect(globSync(join(home, "runs/*/login.calls.jsonl"))).toHaveLength(1);
 });
 
 it("builds a slice though its log cannot be kept", async () => {

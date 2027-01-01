@@ -9,6 +9,7 @@ import { holdWindow } from "./hold-window.ts";
 import { init } from "./init.ts";
 import { heardInChat, next } from "./next.ts";
 import { pickUp } from "./pick-up.ts";
+import { replay, replayed } from "./replay.ts";
 import { run } from "./run.ts";
 import { projectVersion } from "./skill-file.ts";
 import { start } from "./start.ts";
@@ -58,6 +59,22 @@ const showing = async ({
 	return { exitCode: allAnswer ? 0 : 1, text };
 };
 
+/** The commands that need nothing but the plan or ticket they are about. */
+const aboutOne = (
+	command: string | undefined,
+	target: string,
+	place: Place,
+): Promise<Ending> | undefined => {
+	switch (command) {
+		case "tickets":
+			return tickets(target, place);
+		case "pickup":
+			return pickUp(target, place);
+		default:
+			return undefined;
+	}
+};
+
 /** The commands about one plan. Gives nothing when it is none of them. */
 const withPlan = (
 	command: string | undefined,
@@ -72,15 +89,17 @@ const withPlan = (
 	if (command === "next" || command === "approve")
 		return next(target, words || undefined, place, say, hold);
 	if (command === "run" && ["", "--fresh"].includes(words))
-		return run(target, place, say, words !== "");
+		return run(target, place, say, {
+			fresh: words !== "",
+			replayStep: (step) => replayed(target, step, place),
+		});
+	if (command === "replay") return replay(target, words, place, say);
 	if (words) {
 		if (command === "start") return start(target, words, place);
 		if (command === "heard") return heardInChat(target, words, place, say);
 		return undefined;
 	}
-	if (command === "tickets") return tickets(target, place);
-	if (command === "pickup") return pickUp(target, place);
-	return undefined;
+	return aboutOne(command, target, place);
 };
 
 export const ratchet = async (

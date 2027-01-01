@@ -94,7 +94,12 @@ it("holds a model to the project's own number of tries", async () => {
 	const { asked } = await building("goodbye", {
 		tries: { T1: 1, T2: 1, T3: 1 },
 	});
-	const builds = asked.filter((one) => one.includes("You do one small piece"));
+	/** The look back quotes what was sent. */
+	const builds = asked.filter(
+		(one) =>
+			one.includes("You do one small piece") &&
+			!one.includes("Look back at the log"),
+	);
 	expect(builds).toHaveLength(1);
 });
 
