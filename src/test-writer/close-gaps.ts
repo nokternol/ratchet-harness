@@ -2,12 +2,11 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, posix } from "node:path";
 import { z } from "zod";
 import {
+	ask,
 	type CompiledSlice,
 	type FailurePacket,
 	type LlmClient,
 	matchesPath,
-	objectIn,
-	readReply,
 } from "../core/index.ts";
 import { anyTestText } from "./any-test-text.ts";
 import { writtenByOneOf } from "./test-writer.ts";
@@ -60,8 +59,7 @@ const answerOf = async <T>(
 	schema: z.ZodType<T>,
 ): Promise<T | undefined> => {
 	const user = parts.join("\n\n");
-	const reply = await judge.complete({ system, user, jsonMode: true });
-	const reading = readReply(objectIn(reply), schema);
+	const reading = await ask(judge, { system, user }, schema);
 	return reading.ok ? reading.value : undefined;
 };
 

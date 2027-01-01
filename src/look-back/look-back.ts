@@ -2,9 +2,9 @@ import { z } from "zod";
 import {
 	type Advice,
 	AdviceSchema,
+	ask,
 	type CompiledSlice,
 	type LlmClient,
-	readReply,
 	SETTINGS_FILE,
 } from "../core/index.ts";
 import { type Call, callInFull } from "../diagnostics/index.ts";
@@ -95,31 +95,34 @@ const askWhy = async (
 	/** What a replay showed, once there has been one. */
 	replayed?: Replayed,
 ): Promise<Finding> => {
-	const reply = await model.complete({
-		system: LOOK_BACK_PROMPT,
-		user: [
-			`The work: ${slice.alm.plain_english_deliverable}`,
-			...tries.map(describeTry),
-			...troubledModels(tries)
-				.flatMap(signsOfTheLimit)
-				.map((sign) => `A sign seen by the harness: ${sign}`),
-			...(start
-				? [`Its files before any try: ${shorten(JSON.stringify(start))}`]
-				: []),
-			...notes.map((note) => `Seen by the harness: ${note}`),
-			...calls.map((call) => `A call: ${callInFull(call)}`),
-			...(replayed
-				? [
-						`The same work was then done again in a copy: ${JSON.stringify(shorten(replayed.said))}`,
-						...replayed.calls.map(
-							(call) => `A call made in the copy: ${callInFull(call)}`,
-						),
-					]
-				: []),
-		].join("\n\n"),
-		jsonMode: true,
-	});
-	const reading = readReply(reply, FindingSchema);
+	const reading = await ask(
+		model,
+		{
+			system: LOOK_BACK_PROMPT,
+			user: [
+				`The work: ${slice.alm.plain_english_deliverable}`,
+				...tries.map(describeTry),
+				...troubledModels(tries)
+					.flatMap(signsOfTheLimit)
+					.map((sign) => `A sign seen by the harness: ${sign}`),
+				...(start
+					? [`Its files before any try: ${shorten(JSON.stringify(start))}`]
+					: []),
+				...notes.map((note) => `Seen by the harness: ${note}`),
+				...calls.map((call) => `A call: ${callInFull(call)}`),
+				...(replayed
+					? [
+							`The same work was then done again in a copy: ${JSON.stringify(shorten(replayed.said))}`,
+							...replayed.calls.map(
+								(call) => `A call made in the copy: ${callInFull(call)}`,
+							),
+						]
+					: []),
+			].join("\n\n"),
+		},
+		FindingSchema,
+		{ isVerdict: true },
+	);
 	if (!reading.ok) throw new Error(reading.problem);
 	return reading.value;
 };

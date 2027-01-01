@@ -6,7 +6,12 @@ const aModel = (
 	name: string,
 	via: UserModel["via"],
 	starts: UserModel["starts"] = "T3_ARCHITECTURAL",
-): UserModel => ({ name, via, starts, client: { complete: async () => name } });
+): UserModel => ({
+	name,
+	via,
+	starts,
+	client: { complete: async () => ({ text: name }) },
+});
 
 const middle = aModel("middle", "codex", "T2_INTEGRATION");
 const google = aModel("google", "agy");

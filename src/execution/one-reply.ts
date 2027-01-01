@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { objectIn, readReply } from "../core/index.ts";
+import { ask } from "../core/index.ts";
 import { applyEdits } from "./apply-edits.ts";
 import type { Executor, Sandbox, WriteResult } from "./execution-types.ts";
 import { ONE_REPLY_PROMPT } from "./executor-prompts.ts";
@@ -38,13 +38,12 @@ const save = (
 };
 
 export const oneReply: Executor = async ({ model, work, sandbox }) => {
-	const reply = await model.complete({
-		system: ONE_REPLY_PROMPT,
-		user: work,
-		jsonMode: true,
-	});
-	const reading = readReply(objectIn(reply), replySchema);
-	if (!reading.ok) return reading;
+	const reading = await ask(
+		model,
+		{ system: ONE_REPLY_PROMPT, user: work },
+		replySchema,
+	);
+	if (!reading.ok) return { ok: false, problem: reading.problem };
 
 	const refusals: string[] = [];
 	for (const file of reading.value.files) {

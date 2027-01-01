@@ -47,7 +47,7 @@ export const claudeModel = (
 			const run = await inEmptyFolder((cwd) =>
 				runTool({ tool: "claude", args, cwd, input: user }),
 			);
-			return readAnswer(run);
+			return { text: readAnswer(run) };
 		} catch (cause) {
 			throw failedModel(entry.name, cause);
 		}

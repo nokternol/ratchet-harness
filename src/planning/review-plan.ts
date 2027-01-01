@@ -1,4 +1,4 @@
-import type { LlmClient } from "../core/index.ts";
+import { askForText, type LlmClient } from "../core/index.ts";
 import {
 	CHANGE_REVIEW_PROMPT,
 	REVIEW_PROMPT,
@@ -71,7 +71,7 @@ export const reviewPlan = async (reviewing: Reviewing): Promise<string> => {
 		`# Every file in the project\n${repoFiles.join("\n")}`,
 	].join("\n\n");
 	for (let looks = 1; ; looks += 1) {
-		const reply = await model.complete({ system, user });
+		const reply = await askForText(model, { system, user });
 		const requests = requestsIn(reply);
 		if (requests.length === 0) return reply;
 		if (looks > MOST_LOOKS)

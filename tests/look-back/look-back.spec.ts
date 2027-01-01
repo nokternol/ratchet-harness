@@ -47,14 +47,12 @@ const handIn = {
 		],
 	},
 };
-const cutOff = '{"files":[{"path":"src/login.ts","content":"ab';
 
 it.each<[string, Partial<TryRecord>, RegExp]>([
 	["a file was never shown", { unseen: ["src/money.ts"] }, /money/],
 	["no model answered", { result: { error: "503", from: "model" } }, /503/],
 	["a check broke", { result: { error: "ENOENT", from: "check" } }, /broke/],
-	["a reply was empty", { replies: [""], result: handIn }, /empty/],
-	["a reply was cut off", { replies: [cutOff], result: handIn }, /cut off/],
+	["a reply was cut off", { wasCut: true, result: handIn }, /cut off/],
 ])("asks no model when %s", async (_, given, words) => {
 	const tries = [aTry({ ...given, next: upFor("x") })];
 	expect(await lookBack(slice, tries, neverAsked)).toMatch(words);

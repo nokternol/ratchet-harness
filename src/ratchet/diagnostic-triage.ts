@@ -1,7 +1,7 @@
 import {
+	ask,
 	type FailurePacket,
 	type LlmClient,
-	readReply,
 	TriageVerdictSchema,
 } from "../core/index.ts";
 import { formatMinimalFixTask } from "../gates/index.ts";
@@ -30,12 +30,12 @@ export const runDiagnosticTriage = async ({
 	);
 	let user = question;
 	for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
-		const reply = await model.complete({
-			system: TRIAGE_PROMPT,
-			user,
-			jsonMode: true,
-		});
-		const reading = readReply(reply, TriageVerdictSchema);
+		const reading = await ask(
+			model,
+			{ system: TRIAGE_PROMPT, user },
+			TriageVerdictSchema,
+			{ isVerdict: true },
+		);
 		if (reading.ok) return reading.value;
 		user = `${question}\n\nYour last reply could not be read: ${reading.problem}`;
 	}

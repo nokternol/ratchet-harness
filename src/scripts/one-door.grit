@@ -1,0 +1,3 @@
+`$model.complete($request)` where {
+	register_diagnostic(span=$model, message="Ask a model through ask or askForText in src/core. They alone read a reply, and tell one that was cut.", severity="error")
+}

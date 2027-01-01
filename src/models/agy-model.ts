@@ -19,6 +19,9 @@ const deny = [
 const NO_TOOLS =
 	"You have no tools. Everything you need is in this message. Answer at once, in text.";
 
+/** The command cuts the end off a longer message, and does not say so. It was seen to at 192,000. */
+const MOST_BYTES = 190_000;
+
 /** The steps of a turn that used no tool. */
 const HARMLESS = ["user_input", "agent_response"];
 
@@ -74,15 +77,18 @@ export const agyModel = (
 		if (entry.model) args.push("--model", entry.model);
 		if (entry.effort) args.push("--effort", entry.effort);
 
+		const content = `${NO_TOOLS}\n\n${system}\n\n${user}`;
 		const input = JSON.stringify({
 			event: "user",
-			message: { role: "user", content: `${NO_TOOLS}\n\n${system}\n\n${user}` },
+			message: { role: "user", content },
 		});
 		try {
+			if (Buffer.byteLength(content) > MOST_BYTES)
+				throw new Error("the message is too long for its command");
 			const run = await inEmptyFolder((cwd) =>
 				runTool({ tool: "agy", args, cwd, input }),
 			);
-			return readAnswer(run);
+			return { text: readAnswer(run) };
 		} catch (cause) {
 			throw failedModel(entry.name, cause);
 		}

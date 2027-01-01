@@ -3,6 +3,7 @@ import {
 	type FailureItem,
 	type FailurePacket,
 	type LlmClient,
+	listenTo,
 	standingAdvice,
 } from "../core/index.ts";
 import {
@@ -156,21 +157,6 @@ const withAdvice = (
 const messageOf = (error: unknown): string =>
 	error instanceof Error ? error.message : String(error);
 
-/** The same model, with a note kept of all that is said to and by it. */
-const listenTo = (model: LlmClient) => {
-	const replies: string[] = [];
-	let sent: string | undefined;
-	const listened: LlmClient = {
-		complete: async (request) => {
-			sent = request.user;
-			const reply = await model.complete(request);
-			replies.push(reply);
-			return reply;
-		},
-	};
-	return { model: listened, replies, sent: () => sent };
-};
-
 const unseenFiles = (
 	sandbox: Sandbox,
 	{ items }: FailurePacket,
@@ -249,7 +235,14 @@ const tryOnce = async (
 	const sent = heard.sent() ?? work;
 	const unseen =
 		"packet" in result ? unseenFiles(build.sandbox, result.packet, sent) : [];
-	return { sent, replies: heard.replies, result, unseen, ...rest };
+	return {
+		sent,
+		replies: heard.replies,
+		...(heard.wasCut() && { wasCut: true }),
+		result,
+		unseen,
+		...rest,
+	};
 };
 
 /** What to do after a try. Nothing, once the slice passes. */

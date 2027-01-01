@@ -57,7 +57,9 @@ const start = async (listed: Parameters<typeof codexModel>[0] = entry) => {
 
 it("gives the text of the answer", async () => {
 	const { runTool } = aTool(GOOD);
-	expect(await codexModel(entry, runTool).complete(message)).toBe("Hi there");
+	expect(await codexModel(entry, runTool).complete(message)).toEqual({
+		text: "Hi there",
+	});
 });
 
 it("starts with its own tools off", async () => {
@@ -106,5 +108,7 @@ it("answers with the last thing it said, whatever else it did", async () => {
 	const { runTool } = aTool(
 		lines(said("One"), said("Two"), said("Three"), tool, ended),
 	);
-	expect(await codexModel(entry, runTool).complete(message)).toBe("Three");
+	expect(await codexModel(entry, runTool).complete(message)).toEqual({
+		text: "Three",
+	});
 });

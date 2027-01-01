@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
+	ask,
 	type CompiledSlice,
 	type ExecutionPlan,
 	type LlmClient,
-	readReply,
 } from "../core/index.ts";
 import { compileSlices } from "./compile-slices.ts";
 import { CUT_PROMPT } from "./cut-prompt.ts";
@@ -32,14 +32,18 @@ export const cutPlan = async (request: {
 	let problem = "";
 	let previousReply = "";
 	for (let attempt = 0; attempt <= request.maxRetries; attempt += 1) {
-		const reply = await model.complete({
-			system: CUT_PROMPT,
-			user: problem
-				? `${base}\n\nPrevious cut:\n${previousReply}\n\nThe previous cut failed: ${problem}\nPlease cut the plan again.`
-				: base,
-			jsonMode: true,
-		});
-		const cut = readReply(reply, CutSchema);
+		const cut = await ask(
+			model,
+			{
+				system: CUT_PROMPT,
+				user: problem
+					? `${base}\n\nPrevious cut:\n${previousReply}\n\nThe previous cut failed: ${problem}\nPlease cut the plan again.`
+					: base,
+			},
+			CutSchema,
+			{ isVerdict: true },
+		);
+		const { reply } = cut;
 		if (!cut.ok) {
 			previousReply = reply;
 			problem = cut.problem;

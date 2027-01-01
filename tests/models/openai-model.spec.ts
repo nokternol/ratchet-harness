@@ -29,7 +29,7 @@ const message = { system: "Be brief", user: "Hello" };
 
 it("gives the text of the answer", async () => {
 	const { url } = await aModelServer(saying("Hi there"));
-	expect(await modelAt(url).complete(message)).toBe("Hi there");
+	expect(await modelAt(url).complete(message)).toEqual({ text: "Hi there" });
 });
 
 it("asks for one steady answer from the listed model", async () => {
@@ -123,7 +123,10 @@ it.each([
 	["nothing for an answer with no text", null, ""],
 ])("hands on %s when the limit cuts it short", async (_, content, given) => {
 	const { url } = await aModelServer(saying(content, "length"));
-	expect(await modelAt(url).complete(message)).toBe(given);
+	expect(await modelAt(url).complete(message)).toEqual({
+		text: given,
+		isCut: true,
+	});
 });
 
 it("fails by the model's name when an answer ends for another reason", async () => {

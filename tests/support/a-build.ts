@@ -37,7 +37,7 @@ export const aBuild = ({
 	const worked: { readonly model: string; readonly work: string }[] = [];
 	/** Each model answers with its own name. */
 	const named: LlmClient[] = models.map((name) => ({
-		complete: async () => name,
+		complete: async () => ({ text: name }),
 	}));
 	let checked = 0;
 	const build: SliceBuild = {
@@ -61,7 +61,10 @@ export const aBuild = ({
 		triageModel: aModel(...triage),
 		maxTriagePatches: 2,
 		execute: async ({ model, work, sandbox }) => {
-			const name = await model.complete({ system: "", user: work });
+			const { text: name } = await model.complete({
+				system: "",
+				user: work,
+			});
 			worked.push({ model: name, work });
 			sandbox.write("src/login.ts", `code from try ${worked.length}`);
 			return handIns[worked.length - 1] ?? { ok: true };

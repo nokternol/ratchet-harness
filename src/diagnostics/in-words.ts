@@ -1,3 +1,4 @@
+import type { ModelReply } from "../core/index.ts";
 import type { Call } from "./recorder.ts";
 
 /** The most characters of a name or an error in one line. */
@@ -21,7 +22,8 @@ const exitOf = ({ got }: Call): number | undefined =>
 const endOf = (call: Call): string => {
 	if (call.error !== undefined) return `failed: ${short(call.error)}`;
 	if (call.kind === "command") return `exit ${exitOf(call)}`;
-	return `gave ${String(call.got).length} characters`;
+	const { text, isCut } = call.got as ModelReply;
+	return `gave ${text.length} characters${isCut ? ", cut off at its length limit" : ""}`;
 };
 
 /** One line for a call that has started, still runs or has ended. */

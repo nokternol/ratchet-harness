@@ -9,11 +9,11 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import {
 	type Advice,
+	type Answer,
 	adviceOn,
+	ask,
 	type FailurePacket,
 	type ListedFile,
-	objectIn,
-	readReply,
 	standingAdvice,
 	type TestTextRules,
 } from "../core/index.ts";
@@ -211,20 +211,19 @@ const writeUntilFaithful = async (
 	for (let tries = 0; tries < MAX_TRIES; tries += 1) {
 		const tell = () =>
 			request.onTry?.({ file: request.file, attempt: tries + 1, faults });
-		let reply: string;
+		let reading: Answer<z.infer<typeof ReplySchema>>;
 		try {
-			reply = await request.model.complete({
-				system: SYSTEM_PROMPT,
-				user,
-				jsonMode: true,
-			});
+			reading = await ask(
+				request.model,
+				{ system: SYSTEM_PROMPT, user },
+				ReplySchema,
+			);
 		} catch (error) {
 			/** Asking the same model again would not help, but another may do it. */
 			faults = [error instanceof Error ? error.message : String(error)];
 			tell();
 			return faults;
 		}
-		const reading = readReply(objectIn(reply), ReplySchema);
 		if (reading.ok) {
 			attempt.write(reading.value.content);
 			const earlier = faults;
@@ -236,7 +235,7 @@ const writeUntilFaithful = async (
 			faults = [reading.problem];
 			tell();
 		}
-		user = buildRetryPrompt(basePrompt, reply, faults);
+		user = buildRetryPrompt(basePrompt, reading.reply, faults);
 	}
 	return faults;
 };

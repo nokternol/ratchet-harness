@@ -12,6 +12,12 @@ export const AdviceSchema = z.strictObject({
 });
 export type Advice = z.infer<typeof AdviceSchema>;
 
+export interface ModelReply {
+	readonly text: string;
+	/** The model hit the limit on its length, so this is not all it had to say. */
+	readonly isCut?: boolean;
+}
+
 export interface LlmClient {
 	/** What its user has learned to tell this model, and no other. */
 	readonly advice?: readonly Advice[];
@@ -19,7 +25,7 @@ export interface LlmClient {
 		system: string;
 		user: string;
 		jsonMode?: boolean;
-	}): Promise<string>;
+	}): Promise<ModelReply>;
 }
 
 export const GateStageSchema = z.enum([

@@ -28,13 +28,13 @@ it("tells of a call when it starts and when it ends, with all of it", async () =
 	const client = model("small", {
 		complete: async () => {
 			wait(2000);
-			return "hello";
+			return { text: "hello" };
 		},
 	});
 	const sent = { system: "Be kind", user: "Hi" };
-	expect(await client.complete(sent)).toBe("hello");
+	expect(await client.complete(sent)).toEqual({ text: "hello" });
 	const start = { id: 1, kind: "model", name: "small", from: 0, sent };
-	expect(told).toEqual([start, { ...start, to: 2000, got: "hello" }]);
+	expect(told).toEqual([start, { ...start, to: 2000, got: { text: "hello" } }]);
 });
 
 it("keeps why a call failed, and lets it fail", async () => {

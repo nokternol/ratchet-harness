@@ -48,6 +48,15 @@
 	},
 	"overrides": [
 		{
+			"includes": [
+				"src/**",
+				"!src/core/**",
+				"!src/models/**",
+				"!src/diagnostics/**"
+			],
+			"plugins": ["./src/scripts/one-door.grit"]
+		},
+		{
 			"includes": ["src/core/**", "src/compiler/**", "src/gates/**"],
 			"linter": {
 				"rules": {

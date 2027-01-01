@@ -32,7 +32,9 @@ const start = async (listed: Parameters<typeof claudeModel>[0] = entry) => {
 
 it("gives the text of the answer", async () => {
 	const { runTool } = aTool(GOOD);
-	expect(await claudeModel(entry, runTool).complete(message)).toBe("Hi there");
+	expect(await claudeModel(entry, runTool).complete(message)).toEqual({
+		text: "Hi there",
+	});
 });
 
 it("starts with its own tools off", async () => {

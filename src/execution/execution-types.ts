@@ -86,6 +86,8 @@ export interface TryRecord {
 	readonly sent: string;
 	/** Every reply it gave, in order. */
 	readonly replies: readonly string[];
+	/** A reply of its was cut off at the model's length limit. */
+	readonly wasCut?: boolean;
 	/** What came of it. `error` is a model that gave no answer, or a check that broke. */
 	readonly result:
 		| GateResult

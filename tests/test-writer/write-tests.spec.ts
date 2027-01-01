@@ -223,7 +223,7 @@ it("leaves alone a file that the owner makes while the model writes", async () =
 	const model = {
 		complete: async () => {
 			putFile(root, file, "the owner's own");
-			return JSON.stringify({ content: faithful });
+			return { text: JSON.stringify({ content: faithful }) };
 		},
 	};
 	await writeTests({

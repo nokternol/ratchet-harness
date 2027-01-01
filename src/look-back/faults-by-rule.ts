@@ -9,14 +9,6 @@ import type { TryRecord } from "../execution/index.ts";
 const isHandIn = ({ items }: FailurePacket): boolean =>
 	items.every(({ code }) => code === "HAND_IN");
 
-const wasCutOff = ({ result, replies }: TryRecord): boolean => {
-	const last = replies.at(-1)?.trim();
-	if (last === undefined || !("packet" in result)) return false;
-	/** A model that thinks up to the limit has nothing left to answer with. */
-	const hasNoEnd = !last || (last.startsWith("{") && !last.endsWith("}"));
-	return isHandIn(result.packet) && hasNoEnd;
-};
-
 /** What the harness certainly did to one model's tries that made the right answer unlikely. */
 export const faultsByRule = (
 	{ complexity }: CompiledSlice,
@@ -28,10 +20,8 @@ export const faultsByRule = (
 		...(mustBeShown ? record.unseen : []).map(
 			(file) => `A failure named ${file}, which the model was never shown`,
 		),
-		...(wasCutOff(record)
-			? [
-					"A reply was empty or cut off, which is what the limit on its length does",
-				]
+		...(record.wasCut
+			? ["A reply was cut off at the model's length limit"]
 			: []),
 	]);
 	return [...new Set(faults)];

@@ -13,7 +13,7 @@ const reviewing = async (...replies: string[]) => {
 		model: {
 			complete: async ({ user }) => {
 				sent.push(user);
-				return replies[sent.length - 1] ?? replies.at(-1) ?? "";
+				return { text: replies[sent.length - 1] ?? replies.at(-1) ?? "" };
 			},
 		},
 		ask: "Add times",

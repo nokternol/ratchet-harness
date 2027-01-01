@@ -11,7 +11,7 @@ const broken = {
 	name: "big",
 	starts: "T3_ARCHITECTURAL",
 	client: {
-		complete: async (): Promise<string> => {
+		complete: async (): Promise<never> => {
 			throw new Error("Not signed in");
 		},
 	},

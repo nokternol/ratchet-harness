@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { objectIn, readReply } from "../core/index.ts";
+import { ask } from "../core/index.ts";
 import { applyEdits, type Edit } from "./apply-edits.ts";
 import type { CutShort, Executor, Sandbox } from "./execution-types.ts";
 import { LISTED_FILES_PROMPT, WHOLE_REPO_PROMPT } from "./executor-prompts.ts";
@@ -102,12 +102,12 @@ export const toolLoop =
 			idle.get() < tools.idleTurns &&
 			performance.now() - startedAt < tools.mostMs;
 		do {
-			const reply = await model.complete({
-				system,
-				user: said.join("\n"),
-				jsonMode: true,
-			});
-			const reading = readReply(objectIn(reply), StepSchema);
+			const reading = await ask(
+				model,
+				{ system, user: said.join("\n") },
+				StepSchema,
+			);
+			const { reply } = reading;
 			if (!reading.ok) {
 				idle.unreadable();
 				said.push(

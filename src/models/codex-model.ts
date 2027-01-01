@@ -74,7 +74,7 @@ export const codexModel = (
 			const run = await inEmptyFolder((cwd) =>
 				runTool({ tool: "codex", args, cwd, input }),
 			);
-			return readAnswer(run);
+			return { text: readAnswer(run) };
 		} catch (cause) {
 			throw failedModel(entry.name, cause);
 		}

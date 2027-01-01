@@ -9,10 +9,6 @@ export type ReplyReading<T> =
 const withoutFence = (reply: string): string =>
 	/^```(?:json)?\s*\n([\s\S]*?)\n?```$/i.exec(reply.trim())?.[1] ?? reply;
 
-/** The one object in a reply that has words round it. Only for work that the gates judge: a verdict with words round it may be taking itself back. */
-export const objectIn = (reply: string): string =>
-	reply.slice(reply.indexOf("{"), reply.lastIndexOf("}") + 1);
-
 export const readReply = <T>(
 	reply: string,
 	schema: z.ZodType<T>,

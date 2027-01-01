@@ -47,7 +47,9 @@ const start = async (listed: Parameters<typeof agyModel>[0] = entry) => {
 
 it("gives the text of the answer", async () => {
 	const { runTool } = aTool(GOOD);
-	expect(await agyModel(entry, runTool).complete(message)).toBe("Hi there");
+	expect(await agyModel(entry, runTool).complete(message)).toEqual({
+		text: "Hi there",
+	});
 });
 
 it("starts with its own tools off", async () => {
@@ -102,4 +104,14 @@ it("repeats what it said when that was no answer", async () => {
 	const { runTool } = aTool("Not signed in");
 	const asking = agyModel(entry, runTool).complete(message);
 	await expect(asking).rejects.toThrow("Not signed in");
+});
+
+it.each([
+	["letters", "a".repeat(190_000)],
+	["letters that take more room", "é".repeat(95_000)],
+])("sends no message that its command would cut: %s", async (_, user) => {
+	const { runTool, started } = aTool(GOOD);
+	const asking = agyModel(entry, runTool).complete({ system: "", user });
+	await expect(asking).rejects.toThrow(/mine: .*too long/);
+	expect(started).toEqual([]);
 });

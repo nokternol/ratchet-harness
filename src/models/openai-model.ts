@@ -56,7 +56,10 @@ export const openAiModel = (
 				if (!response.ok)
 					throw new Error(`HTTP ${response.status}: ${await response.text()}`);
 				const [first] = answer.parse(await response.json()).choices;
-				return first.message.content ?? "";
+				return {
+					text: first.message.content ?? "",
+					...(first.finish_reason === "length" && { isCut: true }),
+				};
 			} catch (cause) {
 				throw failedModel(entry.name, cause);
 			}

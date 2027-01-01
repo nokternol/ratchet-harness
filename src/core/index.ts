@@ -1,10 +1,11 @@
 export { adviceOn, standingAdvice } from "./advice.ts";
+export { type Answer, ask, askForText } from "./ask.ts";
 export { CONFIG_FILES, PACK_FILE, SETTINGS_FILE } from "./config-files.ts";
 export * from "./contracts.ts";
 export { hasCommand } from "./has-command.ts";
 export { isExactFile } from "./is-exact-file.ts";
 export { isInsideRepo } from "./is-inside-repo.ts";
 export { isOffLimits } from "./is-off-limits.ts";
+export { listenTo } from "./listen-to.ts";
 export { matchesPath } from "./matches-path.ts";
 export { PLANS_FOLDER } from "./plans-folder.ts";
-export { objectIn, type ReplyReading, readReply } from "./read-reply.ts";
