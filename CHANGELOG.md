@@ -2,6 +2,18 @@
 
 Ratchet is in alpha until 1.0.0, so a new version may ask you to change something. Newest first. What you must do is under "On each computer" and "In each project". `ratchet init` shows both after an update.
 
+## Next
+
+- **Four faults that refused good tests are gone:** a name with other capitals, a stand-in that a browser cannot import, one that an earlier run left behind, and a file under test that is reached through a helper.
+
+### On each computer
+
+- Nothing.
+
+### In each project
+
+- Nothing.
+
 ## 0.7.0
 
 - **A model that wrecks a file no longer hands the wreck to the next one.** The next model starts from the best work so far, and is told what that work failed.

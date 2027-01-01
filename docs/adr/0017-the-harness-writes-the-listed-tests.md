@@ -17,7 +17,7 @@ A cheap model cannot be trusted to do it unchecked. When cheap models wrote five
 - The plan lists each test under its file: a name, what it is given, and its one assertion as code. It says which source files the test judges, and gives their contracts.
 - `ratchet next` refuses a faulty list before any model is asked. It asks for another cut when a listed test has no slice.
 - `ratchet run` has the cheapest model that may do T2 work write each file, just before its slice is built. When it cannot in three tries, the next model takes over.
-- A written file is kept only when every assertion stands word for word under its own test's name, every given value is there, it uses the file it judges, it passes the type check and lint, and every test runs and fails with nothing built.
+- A written file is kept only when every assertion stands word for word under its own test's name, every given value is there, it passes the type check and lint, and every test runs and fails with nothing built.
 - The words that were approved are saved with the slices, so a later edit to the owner's file changes nothing.
 - A plan that lists no tests works as before.
 

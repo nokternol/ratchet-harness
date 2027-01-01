@@ -15,6 +15,7 @@ import {
 	objectIn,
 	readReply,
 	standingAdvice,
+	type TestTextRules,
 } from "../core/index.ts";
 import { BrokenToolError } from "../gates/index.ts";
 import { anyTestText } from "./any-test-text.ts";
@@ -33,18 +34,24 @@ Write it as the best engineers in this language would, with the test tools that 
 This one file is all that you can add. The files beside it in the repo are listed.
 Reply with a JSON object of the form {"content": "<the whole file>"}.`;
 
-/** Puts in place each contract file that is not there, and names them. */
+const flat = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+/** Puts a stand-in for each contract file that is not built yet, and names them. One that an earlier run left holds nothing but the contract, and is made anew, as this version may need another. */
 const ensureContracts = (
 	repoRoot: string,
 	contracts: ReadonlyMap<string, string>,
+	standIn: NonNullable<TestTextRules["standIn"]> = (_, contract) => contract,
 ): string[] => {
-	const made = [...contracts].filter(
-		([path]) => !existsSync(join(repoRoot, path)),
-	);
+	const made = [...contracts].filter(([path, text]) => {
+		const fullPath = join(repoRoot, path);
+		if (!existsSync(fullPath)) return true;
+		const there = flat(readFileSync(fullPath, "utf8"));
+		return [text, standIn(path, text)].some((one) => flat(one) === there);
+	});
 	for (const [path, text] of made) {
 		const fullPath = join(repoRoot, path);
 		mkdirSync(dirname(fullPath), { recursive: true });
-		writeFileSync(fullPath, text, { flag: "wx" });
+		writeFileSync(fullPath, standIn(path, text));
 	}
 	return made.map(([path]) => path);
 };
@@ -72,8 +79,9 @@ const putContracts = async ({
 	repoRoot,
 	list,
 	check,
+	testText,
 }: WriteTestsRequest): Promise<string | undefined> => {
-	const made = ensureContracts(repoRoot, list.contracts);
+	const made = ensureContracts(repoRoot, list.contracts, testText?.standIn);
 	if (made.length === 0) return undefined;
 	const result = await check(made);
 	if (result.passed) return undefined;

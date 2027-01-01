@@ -11,7 +11,7 @@ const matcherFor = (name: string): RegExp => {
 		.split(ROW_VALUE)
 		.map((part, index) => (index % 2 === 1 ? ".*" : escapeRegExp(part)))
 		.join("");
-	return new RegExp(`^${pattern}$`);
+	return new RegExp(`^${pattern}$`, "i");
 };
 
 const PASSED_UNBUILT = "Listed test passed with nothing built";

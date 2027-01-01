@@ -1,4 +1,3 @@
-import { basename, extname } from "node:path";
 import type { ListedTest, TestTextRules } from "../../core/index.ts";
 
 const escapeRegExp = (value: string): string =>
@@ -87,13 +86,17 @@ const normalizeCode = (source: string): string => {
 const countExpects = (code: string): number =>
 	code.match(/\bexpect\(/g)?.length ?? 0;
 
+/** Where a test's name stands. Writers keep its words, but often not its capitals. */
+const placeOf = (name: string, code: string): number =>
+	code.search(new RegExp(escapeRegExp(JSON.stringify(name)), "i"));
+
 /** The code that follows each test's name, up to the next test's. */
 const bodiesIn = (
 	tests: readonly ListedTest[],
 	code: string,
 ): ReadonlyMap<ListedTest, string> => {
 	const starts = tests
-		.map((test) => ({ test, at: code.indexOf(JSON.stringify(test.name)) }))
+		.map((test) => ({ test, at: placeOf(test.name, code) }))
 		.filter(({ at }) => at >= 0)
 		.sort((a, b) => a.at - b.at);
 	return new Map(
@@ -177,22 +180,24 @@ const textFaults = (tests: readonly ListedTest[], text: string): string[] => {
 	];
 };
 
-/** A test that never names the file it judges is judging something else. */
-const unusedFiles = (judges: readonly string[], content: string): string[] =>
-	judges
-		.filter((path) => {
-			const name = basename(path, extname(path));
-			return !["'", '"', "`", "."].some((end) =>
-				content.includes(`/${name}${end}`),
-			);
-		})
-		.map((path) => `The test never uses ${path}, which it is to judge`);
+const IS_TYPESCRIPT = /\.[cm]?tsx?$/;
+/** A declared value, up to the semicolon that ends it. One inside its type is followed by more of the type. */
+const DECLARED_VALUE =
+	/^export declare const (\w+): ([\s\S]*?);(?=\s*(?![\s\S])|\n+(?![\s})\]]))/gm;
+
+/** A browser refuses to import a name that a file only declares, so each is given a value. Using it before it is built still fails. */
+const standIn = (path: string, contract: string): string =>
+	IS_TYPESCRIPT.test(path)
+		? contract.replace(
+				DECLARED_VALUE,
+				(_, name: string, type: string) =>
+					`export const ${name}: ${type} = undefined as never;`,
+			)
+		: contract;
 
 /** Test files that say what they expect with expect(...), as Vitest and Jest do. */
 export const typescriptTestText: TestTextRules = {
-	faults: ({ tests, judges }, content) => [
-		...textFaults(tests, content),
-		...unusedFiles(judges, content),
-	],
+	faults: ({ tests }, content) => textFaults(tests, content),
 	isOneAssertion: (code) => countExpects(code) === 1,
+	standIn,
 };

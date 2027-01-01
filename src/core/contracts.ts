@@ -94,6 +94,8 @@ export interface TestTextRules {
 	/** Names what a written test file lacks, or adds. */
 	faults(listed: ListedFile, content: string): string[];
 	isOneAssertion(code: string): boolean;
+	/** A contract as a file that tests can load before anything is built. Without this, the contract is put in place as it is. */
+	standIn?(path: string, contract: string): string;
 }
 
 /** What became of one test. */

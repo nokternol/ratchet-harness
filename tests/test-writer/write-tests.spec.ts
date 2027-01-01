@@ -280,17 +280,6 @@ it("stops at a faulty contract, which no test can mend", async () => {
 	});
 });
 
-it("sends back a test that never uses the file it judges", async () => {
-	const own = faithful.replace(
-		'import { total, saveTotal } from "../../src/history.ts";',
-		"const total = () => 120;\nconst saveTotal = () => {};",
-	);
-	const reply = (content: string) => JSON.stringify({ content });
-	const model = aModel(reply(own), reply(faithful));
-	await handIn(aRepo(), model);
-	expect(model.asked[1]?.user).toContain("never uses src/history.ts");
-});
-
 it("carries on after a run that stopped once this file's code was built", async () => {
 	const root = aRepo();
 	putFile(root, file, faithful);
