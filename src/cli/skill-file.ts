@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { putText, textIn } from "../disk/index.ts";
 import { compareVersions, VERSION } from "./version.ts";
 
 /** All an agent is told outside the command itself, so that little here can go out of date. The blank line keeps Biome from calling it badly laid out. */
@@ -38,8 +38,8 @@ const PLACES = [
 const readSkill = (
 	file: string,
 ): { readonly version: string; readonly isTheirs: boolean } | undefined => {
-	if (!existsSync(file)) return undefined;
-	const text = readFileSync(file, "utf8");
+	const text = textIn(file);
+	if (text === undefined) return undefined;
 	const [whole, version, mark] = MARK.exec(text) ?? [];
 	if (!whole || !version)
 		return { version: FIRST.version, isTheirs: markOf(text) !== FIRST.mark };
@@ -62,10 +62,8 @@ const putSkill = (repoRoot: string, path: string): string => {
 		return `${path} is from ${held.version}, which is newer than this ratchet, so it was left alone. Run: ratchet update`;
 	if (held?.isTheirs)
 		return `${path} was changed by someone here, so it was left alone. Bring in what is new with the owner, and keep this last line as it is, so that you are not asked again:\n\n${SKILL}`;
-	if (held && readFileSync(file, "utf8") === SKILL)
-		return `${path} is up to date`;
-	mkdirSync(dirname(file), { recursive: true });
-	writeFileSync(file, SKILL);
+	if (held && textIn(file) === SKILL) return `${path} is up to date`;
+	putText(file, SKILL);
 	return held ? `Updated ${path} from ${held.version}` : `Made ${path}`;
 };
 

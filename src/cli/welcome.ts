@@ -1,6 +1,6 @@
-import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { PLANS_FOLDER } from "../core/index.ts";
+import { namesIn } from "../disk/index.ts";
 import { projectVersion } from "./skill-file.ts";
 import { mismatch, VERSION } from "./version.ts";
 
@@ -8,10 +8,9 @@ const DRAFT = /^\.draft-(.+)\.json$/;
 
 /** What an agent, or a person, sees first: what this is, and the one thing to do next. */
 export const welcome = (repoRoot: string): string => {
-	const folder = join(repoRoot, PLANS_FOLDER);
-	const drafts = existsSync(folder)
-		? readdirSync(folder).flatMap((file) => DRAFT.exec(file)?.[1] ?? [])
-		: [];
+	const drafts = namesIn(join(repoRoot, PLANS_FOLDER)).flatMap(
+		(file) => DRAFT.exec(file)?.[1] ?? [],
+	);
 	const project = projectVersion(repoRoot);
 	return [
 		`ratchet ${VERSION}`,

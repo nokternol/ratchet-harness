@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import type { ExecutionPlan } from "../core/index.ts";
+import { putText, textIn } from "../disk/index.ts";
 import type { PassStore } from "../execution/index.ts";
 import { configText, projectKey, type RunTool } from "../gates/index.ts";
 import { VERSION } from "./version.ts";
@@ -39,15 +39,14 @@ export const passStore = ({
 		read: () => {
 			if (fresh) return undefined;
 			try {
-				return PassesSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+				return PassesSchema.parse(JSON.parse(textIn(file) ?? ""));
 			} catch {
 				return undefined;
 			}
 		},
 		write: (passes) => {
 			try {
-				mkdirSync(folder, { recursive: true });
-				writeFileSync(file, JSON.stringify(passes));
+				putText(file, JSON.stringify(passes));
 			} catch {
 				// The next run checks again.
 			}

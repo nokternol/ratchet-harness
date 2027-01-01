@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PlanIdSchema } from "../compiler/index.ts";
+import { isThere, putText } from "../disk/index.ts";
 import { PLAN_GUIDANCE } from "../planning/index.ts";
 import { check } from "./check.ts";
 import type { Ending, Place } from "./command-types.ts";
@@ -21,7 +21,7 @@ export const start = async (
 			text: `Use only small letters, numbers and hyphens in the name: not ${name}`,
 		};
 	const file = planFile(name);
-	if (existsSync(join(repoRoot, file)))
+	if (isThere(join(repoRoot, file)))
 		return {
 			exitCode: 2,
 			text: `${file} is there already. Carry on with: ratchet next ${name}`,
@@ -34,10 +34,9 @@ export const start = async (
 				.map(({ stage, file, message }) => `${stage}: ${file}: ${message}`)
 				.join("\n")}`,
 		};
-	mkdirSync(join(repoRoot, "plans"), { recursive: true });
 	/** A # at the start of a line would end the ask early. */
 	const words = ask.replaceAll(/^(?=#)/gm, "\\");
-	writeFileSync(join(repoRoot, file), `# Ask\n\n${words}\n`);
+	putText(join(repoRoot, file), `# Ask\n\n${words}\n`);
 	return {
 		exitCode: 0,
 		text: `Made ${file}, which holds the owner's words.\n\n${PLAN_GUIDANCE}${ownGuidance(repoRoot, "plan")}\n\nThen run: ratchet next ${name}\nAnother model reviews the plan then, which can take some minutes.${await newerVersion(place)}`,

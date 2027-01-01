@@ -1,16 +1,9 @@
 import { createHash } from "node:crypto";
-import {
-	appendFileSync,
-	existsSync,
-	mkdirSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { z } from "zod";
 import type { CompiledSlice } from "../core/index.ts";
 import type { Call } from "../diagnostics/index.ts";
+import { addText, putText, remove as removeAt, textIn } from "../disk/index.ts";
 import type { FileChange, TryRecord } from "../execution/index.ts";
 
 interface Kept {
@@ -38,10 +31,8 @@ export type Start = z.infer<typeof StartSchema>;
 
 /** How a slice stood when its trace began, if there is one. */
 export const readStart = (folder: string, id: string): Start | undefined => {
-	const file = join(folder, startFile(id));
-	return existsSync(file)
-		? StartSchema.parse(JSON.parse(readFileSync(file, "utf8")))
-		: undefined;
+	const text = textIn(join(folder, startFile(id)));
+	return text === undefined ? undefined : StartSchema.parse(JSON.parse(text));
 };
 
 /** Where the traces of one plan in one project are. Every run of it uses the same place. */
@@ -63,9 +54,8 @@ export const openRunLog = (folder: string) => {
 	/** It holds the project's code, so only its owner may read it. */
 	const append = (file: string, line: object): void => {
 		try {
-			mkdirSync(folder, { recursive: true, mode: 0o700 });
-			appendFileSync(join(folder, file), `${JSON.stringify(line)}\n`, {
-				mode: 0o600,
+			addText(join(folder, file), `${JSON.stringify(line)}\n`, {
+				isPrivate: true,
 			});
 		} catch (error) {
 			problem = error instanceof Error ? error.message : String(error);
@@ -74,8 +64,7 @@ export const openRunLog = (folder: string) => {
 	const callsFile = (id: string) => `${id}.calls.jsonl`;
 	const remove = (...names: readonly string[]): void => {
 		try {
-			for (const name of names)
-				rmSync(join(folder, name), { recursive: true, force: true });
+			for (const name of names) removeAt(join(folder, name));
 		} catch (error) {
 			problem = error instanceof Error ? error.message : String(error);
 		}
@@ -92,11 +81,8 @@ export const openRunLog = (folder: string) => {
 			remove(id);
 			if (work.length === 0) return;
 			try {
-				for (const { path, after } of work) {
-					const file = join(folder, id, path);
-					mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-					writeFileSync(file, after, { mode: 0o600 });
-				}
+				for (const { path, after } of work)
+					putText(join(folder, id, path), after, { isPrivate: true });
 				works.set(id, join(folder, id));
 			} catch (error) {
 				problem = error instanceof Error ? error.message : String(error);
@@ -116,10 +102,8 @@ export const openRunLog = (folder: string) => {
 		callsOf(id: string): Call[] {
 			const calls = new Map<string, Call>();
 			try {
-				for (const line of readFileSync(
-					join(folder, callsFile(id)),
-					"utf8",
-				).split("\n")) {
+				const text = textIn(join(folder, callsFile(id))) ?? "";
+				for (const line of text.split("\n")) {
 					if (!line) continue;
 					const { run: from, ...call } = KeptCallSchema.parse(JSON.parse(line));
 					const key = `${from} ${call.id}`;

@@ -1,15 +1,8 @@
-import {
-	existsSync,
-	mkdirSync,
-	readFileSync,
-	renameSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { SliceDraftSchema } from "../compiler/index.ts";
 import { PLANS_FOLDER } from "../core/index.ts";
+import { move, putText, remove, textIn } from "../disk/index.ts";
 
 const WordsSchema = z.strictObject({ title: z.string(), text: z.string() });
 
@@ -49,12 +42,8 @@ export type Draft = z.infer<typeof DraftSchema>;
 const fileOf = (repoRoot: string, name: string): string =>
 	join(repoRoot, PLANS_FOLDER, `.draft-${name}.json`);
 
-export const readDraft = (repoRoot: string, name: string): Draft => {
-	const file = fileOf(repoRoot, name);
-	return DraftSchema.parse(
-		existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {},
-	);
-};
+export const readDraft = (repoRoot: string, name: string): Draft =>
+	DraftSchema.parse(JSON.parse(textIn(fileOf(repoRoot, name)) ?? "{}"));
 
 /** Written beside, then moved, so that a stopped command leaves the last whole one. */
 export const saveDraft = (
@@ -63,10 +52,9 @@ export const saveDraft = (
 	draft: Draft,
 ): void => {
 	const file = fileOf(repoRoot, name);
-	mkdirSync(join(repoRoot, PLANS_FOLDER), { recursive: true });
-	writeFileSync(`${file}.new`, JSON.stringify(draft, null, 2));
-	renameSync(`${file}.new`, file);
+	putText(`${file}.new`, JSON.stringify(draft, null, 2));
+	move(`${file}.new`, file);
 };
 
 export const endDraft = (repoRoot: string, name: string): void =>
-	rmSync(fileOf(repoRoot, name), { force: true });
+	remove(fileOf(repoRoot, name));

@@ -1,18 +1,10 @@
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	renameSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
 import { join } from "node:path";
 import type { ExecutionPlan } from "../core/index.ts";
+import { freshFolder, isThere, move, putText, remove } from "../disk/index.ts";
 import {
 	MANIFEST_FILE,
 	PlanIdSchema,
 	plansFolder,
-	SLICES_FOLDER,
 	sliceFile,
 	WORDS_FILE,
 } from "./plan-files.ts";
@@ -37,26 +29,21 @@ export const writePlan = (
 			},
 		];
 	const folder = join(plansFolder(repoRoot), plan.plan_id);
-	if (existsSync(folder) && !replaces)
+	if (isThere(folder) && !replaces)
 		return [{ kind: PlanProblemKind.planExists, plan_id: plan.plan_id }];
-	mkdirSync(plansFolder(repoRoot), { recursive: true });
-	const fresh = mkdtempSync(join(plansFolder(repoRoot), ".new-"));
+	const fresh = freshFolder(".new-", plansFolder(repoRoot));
 	try {
 		const { slices, ...manifest } = plan;
-		writeFileSync(
-			join(fresh, MANIFEST_FILE),
-			JSON.stringify(manifest, null, 2),
-		);
-		if (words !== undefined) writeFileSync(join(fresh, WORDS_FILE), words);
-		mkdirSync(join(fresh, SLICES_FOLDER));
+		putText(join(fresh, MANIFEST_FILE), JSON.stringify(manifest, null, 2));
+		if (words !== undefined) putText(join(fresh, WORDS_FILE), words);
 		for (const s of slices)
-			writeFileSync(join(fresh, sliceFile(s.id)), JSON.stringify(s, null, 2));
+			putText(join(fresh, sliceFile(s.id)), JSON.stringify(s, null, 2));
 		const old = `${fresh}.old`;
-		if (existsSync(folder)) renameSync(folder, old);
-		renameSync(fresh, folder);
-		rmSync(old, { recursive: true, force: true });
+		if (isThere(folder)) move(folder, old);
+		move(fresh, folder);
+		remove(old);
 	} catch (error) {
-		rmSync(fresh, { recursive: true, force: true });
+		remove(fresh);
 		throw error;
 	}
 	return [];

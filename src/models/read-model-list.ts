@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
 import { z } from "zod";
+import { textIn } from "../disk/index.ts";
 import { type ModelEntry, ModelListSchema } from "./model-types.ts";
 
 const nameUsedTwice = (models: readonly ModelEntry[]): string | undefined =>
@@ -9,10 +9,11 @@ const nameUsedTwice = (models: readonly ModelEntry[]): string | undefined =>
 
 /** The user's own list. Gives undefined when they have none. */
 export const readModelList = (path: string): ModelEntry[] | undefined => {
-	if (!existsSync(path)) return undefined;
+	const text = textIn(path);
+	if (text === undefined) return undefined;
 	let data: unknown;
 	try {
-		data = JSON.parse(readFileSync(path, "utf8"));
+		data = JSON.parse(text);
 	} catch (cause) {
 		throw new Error(`${path} could not be read as JSON`, { cause });
 	}

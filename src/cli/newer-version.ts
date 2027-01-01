@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { putText, textIn } from "../disk/index.ts";
 import type { Place } from "./command-types.ts";
 import { readSettings } from "./project-settings.ts";
 import { newest } from "./update.ts";
@@ -11,7 +11,7 @@ const LookSchema = z.object({ at: z.number(), latest: z.string().optional() });
 
 const lastLook = (file: string): z.infer<typeof LookSchema> => {
 	try {
-		return LookSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+		return LookSchema.parse(JSON.parse(textIn(file) ?? ""));
 	} catch {
 		return { at: 0 };
 	}
@@ -29,8 +29,7 @@ export const newerVersion = async ({
 	let { latest } = last;
 	if (Date.now() - last.at > A_DAY) {
 		latest = await newest(releases, 2_000);
-		mkdirSync(cacheFolder, { recursive: true });
-		writeFileSync(file, JSON.stringify({ at: Date.now(), latest }));
+		putText(file, JSON.stringify({ at: Date.now(), latest }));
 	}
 	return latest && compareVersions(latest, VERSION) > 0
 		? `\n\nratchet ${latest} is out, and this is ${VERSION}. Tell the owner. If they want it, run: ratchet update`

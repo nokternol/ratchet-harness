@@ -1,26 +1,31 @@
-import { expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { writePlan } from "../../src/compiler/write-plan.ts";
-import { aPlan, aSlice } from "../support/a-plan.ts";
-import { aRepo, plansIn } from "../support/a-repo.ts";
+import { freshFolder, move, putText, remove } from "../../src/disk/index.ts";
+import { aPlan } from "../support/a-plan.ts";
 
-const plan = aPlan({
-	slices: [aSlice({ id: "login" }), { ...aSlice(), id: "no-folder/logout" }],
+vi.mock("../../src/disk/index.ts");
+
+beforeEach(() => {
+	vi.resetAllMocks();
+	vi.mocked(freshFolder).mockReturnValue("/project/.plans/.new-1");
 });
 
-it("leaves nothing behind when a slice cannot be written", () => {
-	const root = aRepo();
-	try {
-		writePlan(root, plan);
-	} catch {}
-	expect(plansIn(root)).toEqual([]);
+it("clears what it wrote, and says why, when a slice cannot be written", () => {
+	vi.mocked(putText).mockImplementation((path) => {
+		if (path.includes("/slices/")) throw new Error("The disk is full");
+	});
+	expect(() => writePlan("/project", aPlan())).toThrow("The disk is full");
+	expect(remove).toHaveBeenCalledExactlyOnceWith("/project/.plans/.new-1");
+	expect(move).not.toHaveBeenCalled();
 });
 
-it("still says that writing failed", () => {
-	expect(() => writePlan(aRepo(), plan)).toThrow("ENOENT");
-});
-
-it("leaves only the plan when all is written", () => {
-	const root = aRepo();
-	writePlan(root, aPlan());
-	expect(plansIn(root)).toEqual(["accounts"]);
+it("puts the plan in its place only once all of it is written", () => {
+	writePlan("/project", aPlan());
+	expect(move).toHaveBeenCalledExactlyOnceWith(
+		"/project/.plans/.new-1",
+		"/project/.plans/accounts",
+	);
+	const [moved = 0] = vi.mocked(move).mock.invocationCallOrder;
+	const written = vi.mocked(putText).mock.invocationCallOrder;
+	expect(Math.max(...written)).toBeLessThan(moved);
 });
