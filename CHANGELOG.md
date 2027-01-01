@@ -11,6 +11,7 @@ Ratchet is in alpha until 1.0.0, so a new version may ask you to change somethin
 - **Four faults that refused good tests are gone:** a name with other capitals, a stand-in that a browser cannot import, one that an earlier run left behind, and a file under test that is reached through a helper.
 - **The builder is told what the plan agreed for each file it writes,** on every try. Before, that was lost once the tests were written.
 - **A reply cut off at a model's length limit is called that,** not "not valid JSON". A message too long for Google's command goes to the next model. That command cuts the end off and does not say so.
+- **A reply is used whole or not at all.** One that cannot be used changes no file, is never called a failed build, and does not hide what still fails.
 
 ### On each computer
 

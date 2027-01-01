@@ -92,12 +92,12 @@ it("tells a whole part in a line for each thing that changed", () => {
 	]);
 });
 
-it("gives a fault in the reply itself no place in the code", () => {
+it("says when a reply could not be used", () => {
 	const { told, last } = aBuild();
 	told.start(login);
-	const message = "Reply is not valid JSON";
-	told.tried(login, failed(1, { file: "login", message }));
-	expect(last()).toBe("  1/3 0s 1 fault: Reply is not valid JSON");
+	const result = { unusable: "Reply is not valid JSON" };
+	told.tried(login, { ...failed(1), result });
+	expect(last()).toBe("  1/3 0s reply not used: Reply is not valid JSON");
 });
 
 it.each([

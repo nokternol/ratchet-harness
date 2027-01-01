@@ -38,21 +38,13 @@ it("looks back only when a model could not finish", () => {
 	]).toEqual([false, true, true]);
 });
 
-const handIn = {
-	passed: false as const,
-	packet: {
-		...aPacket("h"),
-		items: [
-			{ stage: "build" as const, file: "login", code: "HAND_IN", message: "m" },
-		],
-	},
-};
+const unusable = { unusable: "Reply is not valid JSON" };
 
 it.each<[string, Partial<TryRecord>, RegExp]>([
 	["a file was never shown", { unseen: ["src/money.ts"] }, /money/],
 	["no model answered", { result: { error: "503", from: "model" } }, /503/],
 	["a check broke", { result: { error: "ENOENT", from: "check" } }, /broke/],
-	["a reply was cut off", { wasCut: true, result: handIn }, /cut off/],
+	["a reply was cut off", { wasCut: true, result: unusable }, /cut off/],
 ])("asks no model when %s", async (_, given, words) => {
 	const tries = [aTry({ ...given, next: upFor("x") })];
 	expect(await lookBack(slice, tries, neverAsked)).toMatch(words);
@@ -105,7 +97,7 @@ it.each<[string, TryRecord["result"][], RegExp | null]>([
 	["it was nearest", [failedAt("test", 3), failedAt("test", 1)], /nearest/],
 	["no test ran", [failedAt("build", 1), failedAt("build", 1)], /any test/],
 	["it swung", [3, 5, 4].map((n) => failedAt("test", n)), null],
-	["no reply could be used", [handIn, handIn], null],
+	["no reply could be used", [unusable, unusable], null],
 ])("tells the judge of the limit when %s", async (_, results, sign) => {
 	const model = aModel(verdict("model"));
 	const tries = results.map((result, i) =>

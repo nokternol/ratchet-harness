@@ -44,17 +44,23 @@ it("says which files were refused", async () => {
 	});
 });
 
-it("hands in the files it may write, though others were refused", async () => {
-	expect(await handIn(files("src/x.ts", "src/login.ts"))).toEqual({
-		ok: true,
-		refused: expect.stringContaining("src/x.ts"),
+it("writes nothing when any of the files is refused", async () => {
+	const sandbox = aSandbox();
+	expect(await handIn(files("src/login.ts", "src/x.ts"), sandbox)).toEqual({
+		ok: false,
+		problem: expect.stringContaining("src/x.ts"),
 	});
+	expect(sandbox.changes()).toEqual([]);
 });
 
 it.each([
 	["is not JSON", "Here is the code", /JSON/],
 	["is empty", "", /JSON/],
-	["was cut short", '{"files":[{"path":"src/login.ts","content":"ab', /JSON/],
+	[
+		"is half an object",
+		'{"files":[{"path":"src/login.ts","content":"ab',
+		/JSON/,
+	],
 	["holds no files", '{"files":[]}', /files/],
 	[
 		"lacks a file's text",
@@ -105,4 +111,17 @@ it.each([
 		problem: expect.stringContaining(`is there ${times} times`),
 	});
 	expect(sandbox.changes()).toEqual([]);
+});
+
+it("makes two changes to one file, though they come apart", async () => {
+	const sandbox = aFile("one\ntwo\n");
+	const change = (find: string, replace: string) => ({
+		path: "src/login.ts",
+		edits: [{ find, replace }],
+	});
+	await handIn(
+		JSON.stringify({ files: [change("one", "1"), change("two", "2")] }),
+		sandbox,
+	);
+	expect(sandbox.changes()[0]?.after).toBe("1\n2\n");
 });

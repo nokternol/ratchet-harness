@@ -26,6 +26,16 @@ export const aSandbox = ({
 			changed.add(path);
 			return { ok: true };
 		},
+		writeAll(files) {
+			const refused = [...files.keys()].filter((path) => !allowed.has(path));
+			if (refused.length > 0)
+				return {
+					ok: false,
+					reason: refused.map((path) => `You may not write ${path}`).join("\n"),
+				};
+			for (const [path, text] of files) this.write(path, text);
+			return { ok: true };
+		},
 		widen(paths) {
 			for (const path of paths) allowed.add(path);
 		},

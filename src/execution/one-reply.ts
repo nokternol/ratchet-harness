@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ask } from "../core/index.ts";
 import { applyEdits } from "./apply-edits.ts";
-import type { Executor, Sandbox, WriteResult } from "./execution-types.ts";
+import type { Executor, Sandbox } from "./execution-types.ts";
 import { ONE_REPLY_PROMPT } from "./executor-prompts.ts";
 
 const replySchema = z.object({
@@ -26,15 +26,28 @@ const replySchema = z.object({
 });
 type FileReply = z.infer<typeof replySchema>["files"][number];
 
-const save = (
-	{ path, content, edits = [] }: FileReply,
+/** Every file as the reply leaves it, or each change in it that does not fit. */
+const filesAfter = (
+	files: readonly FileReply[],
 	sandbox: Sandbox,
-): WriteResult => {
-	if (content !== undefined) return sandbox.write(path, content);
-	const now = sandbox.read(path);
-	if (!now.ok) return now;
-	const edited = applyEdits(now.text, edits);
-	return edited.ok ? sandbox.write(path, edited.text) : edited;
+): { readonly after: Map<string, string>; readonly problems: string[] } => {
+	const after = new Map<string, string>();
+	const problems: string[] = [];
+	for (const { path, content, edits = [] } of files) {
+		if (content !== undefined) {
+			after.set(path, content);
+			continue;
+		}
+		const earlier = after.get(path);
+		const now =
+			earlier === undefined
+				? sandbox.read(path)
+				: ({ ok: true, text: earlier } as const);
+		const edited = now.ok ? applyEdits(now.text, edits) : now;
+		if (edited.ok) after.set(path, edited.text);
+		else problems.push(`${path}: ${edited.reason}`);
+	}
+	return { after, problems };
 };
 
 export const oneReply: Executor = async ({ model, work, sandbox }) => {
@@ -45,13 +58,10 @@ export const oneReply: Executor = async ({ model, work, sandbox }) => {
 	);
 	if (!reading.ok) return { ok: false, problem: reading.problem };
 
-	const refusals: string[] = [];
-	for (const file of reading.value.files) {
-		const result = save(file, sandbox);
-		if (!result.ok) refusals.push(`${file.path}: ${result.reason}`);
-	}
-	const refused = refusals.join("\n");
-	if (refusals.length === reading.value.files.length)
-		return { ok: false, problem: refused };
-	return refused ? { ok: true, refused } : { ok: true };
+	const { after, problems } = filesAfter(reading.value.files, sandbox);
+	if (problems.length > 0) return { ok: false, problem: problems.join("\n") };
+	const written = sandbox.writeAll(after);
+	return written.ok
+		? { ok: true }
+		: { ok: false, problem: `Nothing was written. ${written.reason}` };
 };

@@ -51,6 +51,14 @@ export class RatchetController {
 		return { kind: StepKind.escalate, reason };
 	}
 
+	/** A reply that gave no work to check uses up a try. There is no failure in it to find the cause of. */
+	afterUnusable(): RatchetStep {
+		this.iterations += 1;
+		return this.iterations >= this.rules.maxIterations
+			? this.moveUp("It used all its tries")
+			: { kind: StepKind.retry };
+	}
+
 	async afterFailure(failure: FailurePacket): Promise<RatchetStep> {
 		this.iterations += 1;
 		if (this.iterations >= this.rules.maxIterations) {

@@ -25,6 +25,8 @@ export interface FileChange {
 export interface Sandbox {
 	read(path: string): ReadResult;
 	write(path: string, text: string): WriteResult;
+	/** Writes every file or, when one may not be written, none. */
+	writeAll(files: ReadonlyMap<string, string>): WriteResult;
 	/** Lets the slice write these exact files too. */
 	widen(paths: readonly string[]): void;
 	changes(): FileChange[];
@@ -48,8 +50,6 @@ export type CutShort = "loop" | "time";
 export type HandIn = { readonly ended?: CutShort } & (
 	| {
 			readonly ok: true;
-			/** What it also tried to write, and may not. */
-			readonly refused?: string;
 	  }
 	| { readonly ok: false; readonly problem: string }
 );
@@ -88,9 +88,10 @@ export interface TryRecord {
 	readonly replies: readonly string[];
 	/** A reply of its was cut off at the model's length limit. */
 	readonly wasCut?: boolean;
-	/** What came of it. `error` is a model that gave no answer, or a check that broke. */
+	/** What came of it. `unusable` is why a reply gave no work to check. `error` is a model that gave no answer, or a check that broke. */
 	readonly result:
 		| GateResult
+		| { readonly unusable: string }
 		| { readonly error: string; readonly from: "model" | "check" };
 	/** Files its failure names that are in the repo, and that it was never sent. */
 	readonly unseen: readonly string[];

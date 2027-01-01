@@ -19,6 +19,20 @@ const triesOf = async (
 	return { tries, outcome };
 };
 
+const triesOfHandIns = async (
+	handIns: NonNullable<Parameters<typeof aBuild>[0]["handIns"]>,
+	telling: Partial<Parameters<typeof aBuild>[0]> = {},
+) => {
+	const { build } = aBuild({
+		checks: [FAILED("start"), PASSED],
+		handIns,
+		...telling,
+	});
+	const tries: TryRecord[] = [];
+	await buildSlice({ ...build, onTry: (record) => tries.push(record) });
+	return { tries };
+};
+
 it("keeps what each try was sent, replied and led to", async () => {
 	const { tries } = await triesOf(
 		{ checks: [FAILED("start"), FAILED("a"), PASSED] },
@@ -122,17 +136,40 @@ it("says so when files could not be put back", async () => {
 	});
 });
 
-it.each([
-	["passes when the rest is right", [PASSED], undefined],
-	["says what was refused when it fails", [FAILED("a"), PASSED], /not write x/],
-])("judges the files it could take, and %s", async (_, answers, words) => {
+it("keeps a reply that could not be used apart from work that failed", async () => {
+	const { tries } = await triesOfHandIns([
+		{ ok: false, problem: "Reply is not valid JSON" },
+		{ ok: true },
+	]);
+	expect(tries.map(({ result }) => result)).toEqual([
+		{ unusable: "Reply is not valid JSON" },
+		PASSED,
+	]);
+});
+
+it("moves up after as many useless replies as a model may have tries, and pays for no diagnosis", async () => {
+	const { tries } = await triesOfHandIns(
+		[
+			{ ok: false, problem: "Reply is not valid JSON" },
+			{ ok: false, problem: "Reply is not valid JSON" },
+			{ ok: false, problem: "Reply is not valid JSON" },
+			{ ok: true },
+		],
+		{ models: ["small", "large"], tries: 3, triage: [] },
+	);
+	expect(tries.map(({ tier }) => tier)).toEqual([0, 0, 0, 1]);
+});
+
+it("still says what fails after a reply that could not be used", async () => {
 	const { build, worked } = aBuild({
-		checks: [FAILED("start"), ...answers],
-		handIns: [{ ok: true, refused: "You may not write x" }],
+		checks: [FAILED("start"), FAILED("the door is open"), PASSED],
+		handIns: [
+			{ ok: true },
+			{ ok: false, problem: "Reply is not valid JSON" },
+			{ ok: false, problem: "You may not write x" },
+			{ ok: true },
+		],
 	});
-	const outcome = await buildSlice(build);
-	expect({ outcome, told: worked[1]?.work }).toEqual({
-		outcome: { status: "PASSED" },
-		told: words && expect.stringMatching(words),
-	});
+	await buildSlice(build);
+	expect(worked[3]?.work).toMatch(/the door is open[\s\S]*You may not write x/);
 });

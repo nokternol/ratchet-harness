@@ -1,13 +1,5 @@
-import {
-	type CompiledSlice,
-	ComplexityGradeSchema,
-	type FailurePacket,
-} from "../core/index.ts";
+import { type CompiledSlice, ComplexityGradeSchema } from "../core/index.ts";
 import type { TryRecord } from "../execution/index.ts";
-
-/** A reply that could not be used at all, so that no check ran. */
-const isHandIn = ({ items }: FailurePacket): boolean =>
-	items.every(({ code }) => code === "HAND_IN");
 
 /** What the harness certainly did to one model's tries that made the right answer unlikely. */
 export const faultsByRule = (
@@ -33,7 +25,7 @@ export const signsOfTheLimit = (tries: readonly TryRecord[]): string[] => {
 	if (!next || !("reason" in next) || !/all its tries/.test(next.reason))
 		return [];
 	const packets = tries.flatMap(({ result }) =>
-		"packet" in result && !isHandIn(result.packet) ? [result.packet] : [],
+		"packet" in result ? [result.packet] : [],
 	);
 	const last = packets.at(-1);
 	if (!last) return [];

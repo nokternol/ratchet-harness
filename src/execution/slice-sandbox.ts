@@ -57,7 +57,7 @@ export class SliceSandbox implements Sandbox {
 	}
 
 	write(path: string, text: string): WriteResult {
-		const reason = this.unreachable(path) ?? this.unwritable(path);
+		const reason = this.refusal(path);
 		if (reason) return { ok: false, reason };
 		const earlier = this.changed.get(path);
 		const now = this.read(path);
@@ -75,6 +75,22 @@ export class SliceSandbox implements Sandbox {
 		return { ok: true };
 	}
 
+	writeAll(files: ReadonlyMap<string, string>): WriteResult {
+		const reasons = [...files.keys()].flatMap((path) => {
+			const reason = this.refusal(path);
+			return reason ? [reason] : [];
+		});
+		if (reasons.length > 0) return { ok: false, reason: reasons.join("\n") };
+		const before = new Map(this.changed);
+		for (const [path, text] of files) {
+			const written = this.write(path, text);
+			if (written.ok) continue;
+			this.goBackTo(before, files.keys());
+			return written;
+		}
+		return { ok: true };
+	}
+
 	changes(): FileChange[] {
 		return [...this.changed.values()];
 	}
@@ -83,8 +99,7 @@ export class SliceSandbox implements Sandbox {
 		const stuck: string[] = [];
 		for (const { path, before } of this.changed.values()) {
 			try {
-				if (before === undefined) rmSync(this.onDisk(path), { force: true });
-				else writeFileSync(this.onDisk(path), before);
+				this.putText(path, before);
 			} catch {
 				stuck.push(path);
 			}
@@ -92,6 +107,31 @@ export class SliceSandbox implements Sandbox {
 		this.changed.clear();
 		if (stuck.length > 0)
 			throw new Error(`These could not be put back: ${stuck.join(", ")}`);
+	}
+
+	/** Undoes what was written to these files since the changes stood as they did. */
+	private goBackTo(
+		changes: ReadonlyMap<string, FileChange>,
+		paths: Iterable<string>,
+	): void {
+		for (const path of paths) {
+			const now = this.changed.get(path);
+			const was = changes.get(path);
+			if (!now || now === was) continue;
+			this.putText(path, was ? was.after : now.before);
+			if (was) this.changed.set(path, was);
+			else this.changed.delete(path);
+		}
+	}
+
+	private putText(path: string, text: string | undefined): void {
+		if (text === undefined) rmSync(this.onDisk(path), { force: true });
+		else writeFileSync(this.onDisk(path), text);
+	}
+
+	/** Why this file may not be written, if so. */
+	private refusal(path: string): string | undefined {
+		return this.unreachable(path) ?? this.unwritable(path);
 	}
 
 	private onDisk(path: string): string {

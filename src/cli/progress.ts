@@ -28,14 +28,10 @@ const lasting = (ms: number): string => {
 const plural = (count: number, word: string): string =>
 	`${count} ${word}${count === 1 ? "" : "s"}`;
 
-/** The first fault, and where it is. A fault in the reply itself has no place in the code. */
-const firstFault = (
-	{ stage, items }: FailurePacket,
-	id: string,
-): string | undefined => {
+/** The first fault, and where it is. */
+const firstFault = ({ stage, items }: FailurePacket): string | undefined => {
 	const [item] = items;
 	if (!item) return undefined;
-	if (item.file === id) return oneLine(item.message);
 	const line = item.line === undefined ? "" : `:${item.line}`;
 	return oneLine(`${stage} ${basename(item.file)}${line} ${item.message}`);
 };
@@ -46,17 +42,18 @@ const sameness = ({ stage, items }: FailurePacket): string =>
 
 const describeFault = (
 	{ result }: TryRecord,
-	id: string,
 	before: string | undefined,
 ): string => {
 	if ("error" in result)
 		return result.from === "model"
 			? `no answer: ${oneLine(result.error)}`
 			: `the check broke: ${oneLine(result.error)}`;
+	if ("unusable" in result)
+		return `reply not used: ${oneLine(result.unusable)}`;
 	if (result.passed) return "passed";
 	const count = plural(result.packet.total_count, "fault");
 	if (sameness(result.packet) === before) return `${count}, first as before`;
-	const fault = firstFault(result.packet, id);
+	const fault = firstFault(result.packet);
 	return fault ? `${count}: ${fault}` : count;
 };
 
@@ -160,7 +157,7 @@ export const progress = ({
 				next?.kind === StepKind.escalate
 					? `; now ${nameOf(slice, tier + 1)}`
 					: "";
-			const what = describeFault(record, slice.id, before);
+			const what = describeFault(record, before);
 			say(`${head}${cut(what, WIDTH - head.length - tail.length)}${tail}`);
 			before =
 				"packet" in record.result ? sameness(record.result.packet) : undefined;

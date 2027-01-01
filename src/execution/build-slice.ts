@@ -1,17 +1,11 @@
 import {
 	adviceOn,
-	type FailureItem,
 	type FailurePacket,
 	type LlmClient,
 	listenTo,
 	standingAdvice,
 } from "../core/index.ts";
-import {
-	buildFailurePacket,
-	formatMinimalFixTask,
-	type GateResult,
-	TimedOutError,
-} from "../gates/index.ts";
+import { formatMinimalFixTask, TimedOutError } from "../gates/index.ts";
 import {
 	diagnose,
 	type Patch,
@@ -76,10 +70,17 @@ const withinRoom = (files: readonly FileText[]): FileText[] => {
 
 const unique = (paths: readonly string[]): string[] => [...new Set(paths)];
 
+/** How the work stands between tries. */
+interface Standing {
+	/** What the work still fails. Only a check changes it. */
+	readonly toMend: FailurePacket;
+	readonly unusable?: string | undefined;
+}
+
 const describe = async (
 	build: SliceBuild,
 	{ shown, widened, failures }: Given,
-	packet: FailurePacket,
+	{ toMend, unusable }: Standing,
 ) => {
 	const { slice, sandbox, curator, repoRoot, isIgnored, addedTests } = build;
 	const tests = [...slice.harness.readonly_oracle_paths, ...(addedTests ?? [])];
@@ -110,7 +111,7 @@ const describe = async (
 					...slice.alm.acceptance_criteria,
 					...(build.agreed?.values() ?? []),
 				],
-				packet.items.map(({ message }) => message),
+				toMend.items.map(({ message }) => message),
 			),
 		},
 	);
@@ -123,7 +124,7 @@ const describe = async (
 		),
 	);
 	const earlier = failures.filter(
-		({ fingerprint }) => fingerprint !== packet.fingerprint,
+		({ fingerprint }) => fingerprint !== toMend.fingerprint,
 	);
 	const work = describeWork({
 		slice,
@@ -132,9 +133,16 @@ const describe = async (
 		tests: read(tests),
 		files: [...read(files), ...readByTests],
 		signatures: formatted,
-		failure: [...earlier, packet]
-			.map((failure) => formatMinimalFixTask(failure, sourceLine))
-			.join("\n\n"),
+		failure: [
+			...[...earlier, toMend].map((failure) =>
+				formatMinimalFixTask(failure, sourceLine),
+			),
+			...(unusable
+				? [
+						`# Your last reply could not be used, and changed nothing\n${unusable}`,
+					]
+				: []),
+		].join("\n\n"),
 	});
 	const seen = [...files, ...readByTests.map(({ path }) => path), ...tests];
 	return { work, writable, seen };
@@ -166,27 +174,13 @@ const unseenFiles = (
 		(file) => !sent.includes(`: ${file}\n`) && sandbox.read(file).ok,
 	);
 
-/** A failed check, with word of the files that were refused, as the failure may come from that. */
-const alsoRefused = (result: GateResult, item: FailureItem): GateResult =>
-	result.passed
-		? result
-		: {
-				passed: false,
-				packet: { ...result.packet, items: [...result.packet.items, item] },
-			};
-
-type Checked = Pick<TryRecord, "result" | "took" | "ended"> & {
-	/** False when nothing was handed in, so that there was no work to check. */
-	readonly wasChecked: boolean;
-};
+type Tried = Pick<TryRecord, "result" | "took" | "ended">;
 
 const resultOf = async (
-	{ slice, sandbox, execute, check }: SliceBuild,
+	{ sandbox, execute, check }: SliceBuild,
 	model: LlmClient,
 	work: string,
-): Promise<Checked> => {
-	const handItem = (message: string) =>
-		({ stage: "build", file: slice.id, code: "HAND_IN", message }) as const;
+): Promise<Tried> => {
 	const startedAt = performance.now();
 	let handedInAt = startedAt;
 	let handIn: HandIn | undefined;
@@ -198,15 +192,9 @@ const resultOf = async (
 		} finally {
 			handedInAt = performance.now();
 		}
-		if (!handIn.ok) {
-			const packet = buildFailurePacket("build", [handItem(handIn.problem)]);
-			return { passed: false, packet };
-		}
+		if (!handIn.ok) return { unusable: handIn.problem };
 		try {
-			const result = await check(sandbox.changes());
-			return handIn.refused
-				? alsoRefused(result, handItem(handIn.refused))
-				: result;
+			return await check(sandbox.changes());
 		} catch (error) {
 			/** Code that never ends is the model's doing. Any other fault is the tool's own. */
 			const from = error instanceof TimedOutError ? "model" : "check";
@@ -216,7 +204,6 @@ const resultOf = async (
 	const result = await judged();
 	return {
 		result,
-		wasChecked: handIn?.ok === true,
 		took: {
 			model: Math.round(handedInAt - startedAt),
 			check: Math.round(performance.now() - handedInAt),
@@ -229,7 +216,7 @@ const tryOnce = async (
 	build: SliceBuild,
 	model: LlmClient,
 	work: string,
-): Promise<Checked & Omit<TryRecord, "tier" | "next">> => {
+): Promise<Omit<TryRecord, "tier" | "next">> => {
 	const heard = listenTo(model);
 	const { result, ...rest } = await resultOf(build, heard.model, work);
 	const sent = heard.sent() ?? work;
@@ -254,18 +241,26 @@ const stepAfter = async (
 		return result.from === "model"
 			? ratchet.moveUp(result.error)
 			: { kind: StepKind.abort, reason: result.error };
+	if ("unusable" in result) return ratchet.afterUnusable();
 	return result.passed ? undefined : ratchet.afterFailure(result.packet);
 };
 
-/** What a try left to mend. Work that was checked may be the best so far. */
-const failureOf = (
-	{ result, wasChecked }: Checked,
+/** A reply that could not be used changes nothing, so what failed before it still does. */
+const standingAfter = (
+	result: TryRecord["result"],
+	{ toMend }: Standing,
 	best: ReturnType<typeof bestWork>,
-): FailurePacket | undefined => {
-	if (!("packet" in result)) return undefined;
-	if (wasChecked) best.checked(result.packet);
-	return result.packet;
+): Standing => {
+	if ("unusable" in result) return { toMend, unusable: result.unusable };
+	if (!("packet" in result)) return { toMend };
+	best.checked(result.packet);
+	return { toMend: result.packet };
 };
+
+const failuresIn = (given: Given, { toMend }: Standing): FailurePacket[] => [
+	...given.failures,
+	toMend,
+];
 
 const run = async (build: SliceBuild): Promise<SliceOutcome> => {
 	const { slice, sandbox } = build;
@@ -274,7 +269,7 @@ const run = async (build: SliceBuild): Promise<SliceOutcome> => {
 
 	const models = [...build.models];
 	let model = models.shift();
-	let packet = first.packet;
+	let standing: Standing = { toMend: first.packet };
 	let given: Given = { shown: build.buildsOn, widened: [], failures: [] };
 
 	const best = bestWork(first.packet, sandbox);
@@ -283,7 +278,9 @@ const run = async (build: SliceBuild): Promise<SliceOutcome> => {
 		maxTriagePatches: build.maxTriagePatches,
 		tiersAbove: models.length,
 		diagnose: async (failures) => {
-			const { work, writable, seen } = await describe(build, given, packet);
+			const { work, writable, seen } = await describe(build, given, {
+				toMend: standing.toMend,
+			});
 			return diagnose({
 				model: build.triageModel,
 				work: slice.alm.plain_english_deliverable,
@@ -303,16 +300,15 @@ const run = async (build: SliceBuild): Promise<SliceOutcome> => {
 
 	let tier = 0;
 	while (model) {
-		const { work } = await describe(build, given, packet);
+		const { work } = await describe(build, given, standing);
 		const tried = await tryOnce(
 			build,
 			model,
-			withAdvice(work, build, model, [...given.failures, packet]),
+			withAdvice(work, build, model, failuresIn(given, standing)),
 		);
-		packet = failureOf(tried, best) ?? packet;
+		standing = standingAfter(tried.result, standing, best);
 		const step = await stepAfter(ratchet, tried.result);
-		const { wasChecked: _, ...record } = tried;
-		build.onTry?.({ tier, ...record, ...(step && { next: step }) });
+		build.onTry?.({ tier, ...tried, ...(step && { next: step }) });
 		if (!step) return { status: SliceStatus.passed };
 		if (step.kind === StepKind.abort)
 			return { status: SliceStatus.stopped, reason: step.reason };
@@ -320,7 +316,7 @@ const run = async (build: SliceBuild): Promise<SliceOutcome> => {
 			model = models.shift();
 			tier += 1;
 			/** It starts from the best work so far, and is told what that failed. */
-			packet = best.goBack();
+			standing = { toMend: best.goBack() };
 		}
 		if (step.kind === StepKind.patch) {
 			given = mended(given, step.patch);

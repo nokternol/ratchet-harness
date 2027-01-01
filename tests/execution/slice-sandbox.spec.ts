@@ -101,3 +101,39 @@ it("refuses a test with brackets in its name", () => {
 	});
 	expect(sandbox.write("tests/[id].spec.ts", "new").ok).toBe(false);
 });
+
+it("writes none of the files when one is refused", () => {
+	const root = aRepo();
+	putFile(root, "src/a.ts", "old");
+	const sandbox = sandboxIn(root, ["src/a.ts"]);
+	const files = new Map([
+		["src/a.ts", "new"],
+		["src/b.ts", "new"],
+		["tests/login.spec.ts", "new"],
+	]);
+	expect(sandbox.writeAll(files)).toEqual({
+		ok: false,
+		reason: expect.stringMatching(/src\/b\.ts\n.*is a test/),
+	});
+	expect(readFileSync(join(root, "src/a.ts"), "utf8")).toBe("old");
+});
+
+it("keeps the last good work when a later file cannot be written", () => {
+	const root = aRepo();
+	putFile(root, "src/a.ts", "old");
+	const sandbox = sandboxIn(root, ["src/**"]);
+	sandbox.write("src/a.ts", "good");
+	const files = new Map([
+		["src/new.ts", "half"],
+		["src/a.ts", "half"],
+		["src/a.ts/b.ts", "half"],
+	]);
+	expect(sandbox.writeAll(files).ok).toBe(false);
+	expect(sandbox.changes()).toEqual([
+		{ path: "src/a.ts", before: "old", after: "good" },
+	]);
+	expect([
+		readFileSync(join(root, "src/a.ts"), "utf8"),
+		existsSync(join(root, "src/new.ts")),
+	]).toEqual(["good", false]);
+});

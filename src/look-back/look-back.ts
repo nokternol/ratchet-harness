@@ -65,6 +65,8 @@ const shorten = (text: string): string => {
 
 const resultInWords = ({ result }: TryRecord): string => {
 	if ("error" in result) return result.error;
+	if ("unusable" in result)
+		return `The reply could not be used: ${result.unusable}`;
 	return result.passed
 		? "It passed."
 		: formatMinimalFixTask(result.packet, () => undefined);
