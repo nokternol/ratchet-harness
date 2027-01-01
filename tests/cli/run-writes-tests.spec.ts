@@ -107,6 +107,16 @@ it("builds a slice whose test was only listed", async () => {
 	});
 }, 60_000);
 
+it("tells the builder what was agreed for a file that is there already", async () => {
+	const { builder } = await running(120, null, {
+		"src/history.ts":
+			"export const total = (_: readonly number[]): number => 0;\n",
+	});
+	expect(JSON.stringify(builder.asked[0])).toContain(
+		"# What was agreed for src/history.ts\\nexport declare const total: (minutes: readonly number[]) => number;",
+	);
+}, 60_000);
+
 it("builds nothing when the test cannot be written as listed, and looks back on why", async () => {
 	const { builder, writer, repoRoot } = await running(121);
 	expect({

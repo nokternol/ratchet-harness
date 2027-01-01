@@ -36,6 +36,23 @@ it("keeps what each try was sent, replied and led to", async () => {
 	]);
 });
 
+it("tells every model what was agreed, on every try", async () => {
+	const { build } = aBuild({
+		checks: [FAILED("start"), FAILED("a"), FAILED("b"), PASSED],
+		models: ["home", "strong"],
+		tries: 2,
+	});
+	const sent: string[] = [];
+	await buildSlice({
+		...build,
+		agreed: new Map([["src/login.ts", "Three wrong tries lock the door"]]),
+		onTry: (record) => sent.push(record.sent),
+	});
+	expect(
+		sent.map((one) => one.split("Three wrong tries lock the door").length - 1),
+	).toEqual([1, 1, 1]);
+});
+
 it("notes a file that a failure names and the model was not sent", async () => {
 	const failure = FAILED("a");
 	if (failure.passed) throw new Error("It must fail");

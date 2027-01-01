@@ -76,10 +76,11 @@ const withinRoom = (files: readonly FileText[]): FileText[] => {
 const unique = (paths: readonly string[]): string[] => [...new Set(paths)];
 
 const describe = async (
-	{ slice, sandbox, curator, repoRoot, isIgnored, addedTests }: SliceBuild,
+	build: SliceBuild,
 	{ shown, widened, failures }: Given,
 	packet: FailurePacket,
 ) => {
+	const { slice, sandbox, curator, repoRoot, isIgnored, addedTests } = build;
 	const tests = [...slice.harness.readonly_oracle_paths, ...(addedTests ?? [])];
 	const writable = [...slice.harness.allowed_write_globs, ...widened];
 	const files = unique([
@@ -103,7 +104,11 @@ const describe = async (
 		{
 			isIgnored,
 			named: namesIn(
-				[slice.alm.plain_english_deliverable, ...slice.alm.acceptance_criteria],
+				[
+					slice.alm.plain_english_deliverable,
+					...slice.alm.acceptance_criteria,
+					...(build.agreed?.values() ?? []),
+				],
 				packet.items.map(({ message }) => message),
 			),
 		},
@@ -121,6 +126,7 @@ const describe = async (
 	);
 	const work = describeWork({
 		slice,
+		agreed: build.agreed,
 		writable,
 		tests: read(tests),
 		files: [...read(files), ...readByTests],

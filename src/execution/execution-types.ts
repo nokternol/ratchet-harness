@@ -103,6 +103,8 @@ export interface TryRecord {
 /** All that building one slice needs. */
 export interface SliceBuild {
 	readonly slice: CompiledSlice;
+	/** What the plan says of the files it writes, by path. */
+	readonly agreed?: ReadonlyMap<string, string>;
 	readonly repoRoot: string;
 	readonly sandbox: Sandbox;
 	/** Every slice's tests. */

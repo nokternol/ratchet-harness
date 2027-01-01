@@ -26,6 +26,7 @@ import {
 import { readPlanFile } from "../planning/index.ts";
 import {
 	closeGaps,
+	contractsFor,
 	type TestTry,
 	testListIn,
 	testWriter,
@@ -260,6 +261,10 @@ export const run = async (
 			),
 		modelsFor: (grade) => modelsFor(models, grade).map(({ client }) => client),
 		triageModel: strongest,
+		agreedFor: (slice) => {
+			const { judged, unjudged } = contractsFor(slice, tests.value);
+			return new Map([...judged, ...unjudged]);
+		},
 		...(!only && {
 			passes: passStore({
 				...{ repoRoot, cacheFolder, runTool, plan, fresh },

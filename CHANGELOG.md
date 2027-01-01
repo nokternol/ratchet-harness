@@ -9,6 +9,7 @@ Ratchet is in alpha until 1.0.0, so a new version may ask you to change somethin
 - **The look back covers the writing of tests too,** and reads every call. When that does not show the cause, it replays the step.
 - **You can see each refused try at writing tests,** with the model, the time and the reason. Before, a build could say nothing for minutes.
 - **Four faults that refused good tests are gone:** a name with other capitals, a stand-in that a browser cannot import, one that an earlier run left behind, and a file under test that is reached through a helper.
+- **The builder is told what the plan agreed for each file it writes,** on every try. Before, that was lost once the tests were written.
 
 ### On each computer
 

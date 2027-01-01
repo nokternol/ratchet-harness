@@ -49,6 +49,8 @@ export interface PlanRun {
 	/** The models that may do work of this grade, cheapest first. */
 	readonly modelsFor: (grade: ComplexityGrade) => readonly LlmClient[];
 	readonly triageModel: LlmClient;
+	/** What the plan says of the files that a slice writes, by path. */
+	readonly agreedFor?: (slice: CompiledSlice) => ReadonlyMap<string, string>;
 	/** Puts in place the tests that judge a slice. Nothing is built when it cannot. */
 	readonly prepare?: (
 		slice: CompiledSlice,
@@ -254,6 +256,7 @@ export const runPlan = async (run: PlanRun) => {
 				isIgnored: (path) =>
 					!known.has(path) && existsSync(join(repoRoot, path)),
 				slice,
+				...(run.agreedFor && { agreed: run.agreedFor(slice) }),
 				repoRoot,
 				sandbox: new SliceSandbox({
 					repoRoot,

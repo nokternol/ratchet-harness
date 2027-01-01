@@ -4,8 +4,8 @@ import {
 	type SliceDraft,
 	SliceDraftSchema,
 } from "../compiler/index.ts";
-import { type CompiledSlice, matchesPath } from "../core/index.ts";
-import type { TestList } from "../test-writer/index.ts";
+import type { CompiledSlice } from "../core/index.ts";
+import { contractsFor, type TestList } from "../test-writer/index.ts";
 import { fenced, lowered, withoutSections } from "./outline.ts";
 
 /** What a ticket carries so that the harness can build it, in any copy of the project. */
@@ -125,17 +125,7 @@ const sharesOf = (
 	const files = [...tests.files].filter(([file]) =>
 		slice.harness.readonly_oracle_paths.includes(file),
 	);
-	const judged = new Set(files.flatMap(([, { judges }]) => judges));
-	/** Files it writes that none of its own tests judge. */
-	const unjudged = new Set(
-		[...tests.contracts.keys()].filter(
-			(path) =>
-				!judged.has(path) &&
-				slice.harness.allowed_write_globs.some((glob) =>
-					matchesPath(path, glob),
-				),
-		),
-	);
+	const { judged, unjudged } = contractsFor(slice, tests);
 	const earlier = new Set(
 		neededBy(slice, slices).flatMap(({ harness }) =>
 			[...tests.files]
@@ -143,10 +133,9 @@ const sharesOf = (
 				.flatMap(([, { judges }]) => judges),
 		),
 	);
-	const contracts = (paths: ReadonlySet<string>, level: string): string =>
-		[...tests.contracts]
-			.filter(([path]) => paths.has(path))
-			.map(([path, code]) => `${level} ${path}\n${fenced(code)}`)
+	const inWords = (contracts: TestList["contracts"]): string =>
+		[...contracts]
+			.map(([path, code]) => `### ${path}\n${fenced(code)}`)
 			.join("\n\n");
 	const listed = files.map(([file, { judges, tests: each }]) =>
 		[
@@ -158,10 +147,10 @@ const sharesOf = (
 	const existing = slice.harness.readonly_oracle_paths.join(", ");
 	return {
 		own: [
-			...section("Contract", contracts(judged, "###")),
+			...section("Contract", inWords(judged)),
 			...section(
 				"It must also keep to, though no test of its own shows it",
-				contracts(unjudged, "###"),
+				inWords(unjudged),
 			),
 			...section("Test language", files.length > 0 ? tests.language : ""),
 			...section(
@@ -170,11 +159,13 @@ const sharesOf = (
 					`None to write. ${existing || "The project's own checks"} will judge it.`,
 			),
 		].join("\n"),
-		given: contracts(
-			new Set(
-				[...earlier].filter((path) => !judged.has(path) && !unjudged.has(path)),
+		given: inWords(
+			new Map(
+				[...tests.contracts].filter(
+					([path]) =>
+						earlier.has(path) && !judged.has(path) && !unjudged.has(path),
+				),
 			),
-			"###",
 		),
 	};
 };

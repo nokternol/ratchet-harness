@@ -2,6 +2,8 @@ import type { CompiledSlice } from "../core/index.ts";
 
 export const describeWork = (work: {
 	readonly slice: CompiledSlice;
+	/** What the plan says of the files it writes, by path. */
+	readonly agreed?: ReadonlyMap<string, string> | undefined;
 	readonly writable: readonly string[];
 	readonly tests: readonly { readonly path: string; readonly text: string }[];
 	readonly files: readonly { readonly path: string; readonly text: string }[];
@@ -15,6 +17,9 @@ export const describeWork = (work: {
 	for (const criterion of work.slice.alm.acceptance_criteria) {
 		lines.push(`- ${criterion}`);
 	}
+
+	for (const [path, text] of work.agreed ?? [])
+		lines.push("", `# What was agreed for ${path}`, text);
 
 	lines.push("", "# You may write", ...work.writable, "");
 
