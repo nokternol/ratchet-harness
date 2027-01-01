@@ -30,11 +30,11 @@ export const bestWork = (start: FailurePacket, sandbox: Sandbox) => {
 			best = { packet, files: sandbox.changes() };
 			hasWork = true;
 		},
-		/** Puts the best work back, and gives what it still failed. */
-		goBack: (): FailurePacket => {
+		/** Puts the best work back, and gives what it still failed. Nothing, when no work was better than none. */
+		goBack: (): FailurePacket | undefined => {
 			sandbox.restore();
 			for (const { path, after } of best.files) sandbox.write(path, after);
-			return best.packet;
+			return hasWork ? best.packet : undefined;
 		},
 	};
 };

@@ -28,6 +28,7 @@ import {
 	SliceStatus,
 	type TryRecord,
 } from "./execution-types.ts";
+import { faultsBefore } from "./faults-before.ts";
 import { oneReply } from "./one-reply.ts";
 import { PACE } from "./pace.ts";
 import { passTogether } from "./pass-together.ts";
@@ -216,6 +217,13 @@ export const runPlan = async (run: PlanRun) => {
 
 	const passing = (await alreadyPassing(run, passed, note)).map(({ id }) => id);
 	run.onReady?.(passing);
+	const faults = await faultsBefore({
+		waiting: plan.slices.filter(
+			({ id }) => !passing.includes(id) && (!run.only || id === run.only),
+		),
+		...{ packFor, runTool, repoRoot, lockName },
+	});
+	if (faults) throw new Error(faults);
 	const hasTests = ({ harness }: CompiledSlice) =>
 		harness.readonly_oracle_paths.every((path) =>
 			existsSync(join(repoRoot, path)),

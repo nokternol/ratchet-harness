@@ -60,6 +60,8 @@ export interface GateAdapter {
 	stage: string;
 	/** It can only check the whole project, never just some files. */
 	isWhole?: boolean;
+	/** The command that mends what its tool can mend by itself. */
+	mend?: string;
 	run(
 		repoRoot: string,
 		oraclePaths: string[],

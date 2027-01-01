@@ -72,8 +72,8 @@ const unique = (paths: readonly string[]): string[] => [...new Set(paths)];
 
 /** How the work stands between tries. */
 interface Standing {
-	/** What the work still fails. Only a check changes it. */
-	readonly toMend: FailurePacket;
+	/** What the work fails. None before there is work, as what fails then is only that it is not done. */
+	readonly toMend: FailurePacket | undefined;
 	readonly unusable?: string | undefined;
 }
 
@@ -111,7 +111,7 @@ const describe = async (
 					...slice.alm.acceptance_criteria,
 					...(build.agreed?.values() ?? []),
 				],
-				toMend.items.map(({ message }) => message),
+				(toMend?.items ?? []).map(({ message }) => message),
 			),
 		},
 	);
@@ -124,7 +124,7 @@ const describe = async (
 		),
 	);
 	const earlier = failures.filter(
-		({ fingerprint }) => fingerprint !== toMend.fingerprint,
+		({ fingerprint }) => fingerprint !== toMend?.fingerprint,
 	);
 	const work = describeWork({
 		slice,
@@ -134,7 +134,8 @@ const describe = async (
 		files: [...read(files), ...readByTests],
 		signatures: formatted,
 		failure: [
-			...[...earlier, toMend].map((failure) =>
+			...(toMend ? [] : [`# These tests must pass\n${tests.join("\n")}`]),
+			...[...earlier, ...(toMend ? [toMend] : [])].map((failure) =>
 				formatMinimalFixTask(failure, sourceLine),
 			),
 			...(unusable
@@ -259,7 +260,7 @@ const standingAfter = (
 
 const failuresIn = (given: Given, { toMend }: Standing): FailurePacket[] => [
 	...given.failures,
-	toMend,
+	...(toMend ? [toMend] : []),
 ];
 
 const run = async (build: SliceBuild): Promise<SliceOutcome> => {
@@ -269,7 +270,7 @@ const run = async (build: SliceBuild): Promise<SliceOutcome> => {
 
 	const models = [...build.models];
 	let model = models.shift();
-	let standing: Standing = { toMend: first.packet };
+	let standing: Standing = { toMend: undefined };
 	let given: Given = { shown: build.buildsOn, widened: [], failures: [] };
 
 	const best = bestWork(first.packet, sandbox);

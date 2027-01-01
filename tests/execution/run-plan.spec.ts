@@ -343,3 +343,27 @@ it("leaves no added test behind when the slice is not built", async () => {
 		isLeft: false,
 	});
 });
+
+it("asks no model when the project is at fault before the work starts", async () => {
+	const { root, run, model } = setUp([files("src/login.ts", "hello")]);
+	writeFileSync(join(root, "package.json"), "{}");
+	const failure = aFailure({
+		stage: "lint",
+		file: "package.json",
+		message: "Not formatted",
+	});
+	const packFor: PackFor = (setup) => {
+		const pack = run.packFor(setup) as ReturnType<PackFor>;
+		const lint = async () => ({
+			passed: false as const,
+			packet: buildFailurePacket("lint", [failure]),
+		});
+		return {
+			...pack,
+			checks: [{ stage: "lint", run: lint }],
+			gates: { test: { stage: "test", run: async () => ({ passed: true }) } },
+		};
+	};
+	await expect(runPlan({ ...run, packFor })).rejects.toThrow("package.json");
+	expect(model.asked).toEqual([]);
+});

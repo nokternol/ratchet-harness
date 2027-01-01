@@ -14,8 +14,13 @@ import { LintReportSchema } from "./reports.ts";
 const isPlanFile = (path: string): boolean =>
 	path.startsWith(`${PLANS_FOLDER}/`) || /^plans\/[^/]+\.md$/.test(path);
 
-export const lintGate = ({ runTool, scope }: GateSetup): GateAdapter => ({
+export const lintGate = ({
+	runTool,
+	scope,
+	pendingOracles,
+}: GateSetup): GateAdapter => ({
 	stage: "lint",
+	mend: "npx biome check --write",
 	async run(repoRoot) {
 		const { exitCode, stdout } = await runTool({
 			tool: join(repoRoot, "node_modules/.bin/biome"),
@@ -33,7 +38,8 @@ export const lintGate = ({ runTool, scope }: GateSetup): GateAdapter => ({
 		});
 		const report = readReport("biome", stdout, LintReportSchema);
 		const found = exitCode === 0 ? [] : readLintReport(report);
-		const isOwnFault = ({ file }: FailureItem) => !isPlanFile(file);
+		const isOwnFault = ({ file }: FailureItem) =>
+			!isPlanFile(file) && !pendingOracles.includes(file);
 		const isAsked = ({ file }: FailureItem) =>
 			scope.kind === "all" || scope.files.includes(file);
 		const failures = [

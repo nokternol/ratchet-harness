@@ -96,3 +96,10 @@ it("leaves another file's broken import for the last check", async () => {
 		await brokenImport({ scope: { kind: "changed", files: ["src/z.ts"] } }),
 	).toEqual({ passed: true });
 });
+
+it("does not judge a project by tests whose slices are not built yet", async () => {
+	const found = report("error", "tests/a.spec.ts");
+	const { runTool } = aTool({ exitCode: 1, stdout: found });
+	const setup = aSetup({ runTool, pendingOracles: ["tests/a.spec.ts"] });
+	expect(await lintGate(setup).run("/repo", [])).toEqual({ passed: true });
+});

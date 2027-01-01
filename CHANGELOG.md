@@ -12,6 +12,7 @@ Ratchet is in alpha until 1.0.0, so a new version may ask you to change somethin
 - **The builder is told what the plan agreed for each file it writes,** on every try. Before, that was lost once the tests were written.
 - **A reply cut off at a model's length limit is called that,** not "not valid JSON". A message too long for Google's command goes to the next model. That command cuts the end off and does not say so.
 - **A reply is used whole or not at all.** One that cannot be used changes no file, is never called a failed build, and does not hide what still fails.
+- **A run checks the project before it asks any model.** When a file outside the work is at fault, it stops, names the file, and gives the command that mends it if there is one. Before, a model could be failed for the format of a file it may not write.
 
 ### On each computer
 
@@ -19,7 +20,7 @@ Ratchet is in alpha until 1.0.0, so a new version may ask you to change somethin
 
 ### In each project
 
-- Nothing.
+- Mend what `ratchet run` names, if it stops before it asks a model. Your project failed its own checks already.
 
 ## 0.7.0
 

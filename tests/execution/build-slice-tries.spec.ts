@@ -173,3 +173,10 @@ it("still says what fails after a reply that could not be used", async () => {
 	await buildSlice(build);
 	expect(worked[3]?.work).toMatch(/the door is open[\s\S]*You may not write x/);
 });
+
+it("first says which tests must pass, and nothing of how the project failed without the work", async () => {
+	const { build, worked } = aBuild({ checks: [FAILED("start"), PASSED] });
+	await buildSlice(build);
+	expect(worked[0]?.work).toContain("# These tests must pass\ntests/login");
+	expect(worked[0]?.work).not.toContain("Failures from");
+});
