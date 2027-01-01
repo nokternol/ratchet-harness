@@ -2,7 +2,7 @@
 
 Ratchet is in alpha until 1.0.0, so a new version may ask you to change something. Newest first. What you must do is under "On each computer" and "In each project". `ratchet init` shows both after an update.
 
-## Next
+## 0.8.0
 
 - **`ratchet replay <plan> <step>` shows what happens in one step.** It does the step again in a copy of the project, and reports every model call, every command and every silence.
 - **Every run keeps a trace of each step:** each call as it starts and as it ends, with what was sent and what came back. It is cleared when the step goes as meant, or once a look back has found the cause. When that is Ratchet itself, it stays, and the run says how to raise it.
