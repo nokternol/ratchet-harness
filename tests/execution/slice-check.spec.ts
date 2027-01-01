@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
+import { TimedOutError } from "../../src/core/broken-tool.ts";
 import type { GateStage } from "../../src/core/contracts.ts";
 import { sliceCheck } from "../../src/execution/slice-check.ts";
-import { TimedOutError } from "../../src/gates/broken-tool.ts";
 import type { GateResult, GateSetup } from "../../src/gates/gate-types.ts";
 import { tryLock } from "../../src/gates/try-lock.ts";
 import { aTool } from "../support/a-gate.ts";

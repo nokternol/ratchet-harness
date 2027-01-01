@@ -48,6 +48,10 @@
 	},
 	"overrides": [
 		{
+			"includes": ["src/**", "!src/git/**"],
+			"plugins": ["./src/scripts/one-git.grit"]
+		},
+		{
 			"includes": [
 				"src/**",
 				"!src/core/**",

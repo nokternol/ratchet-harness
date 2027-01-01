@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { BrokenToolError, TimedOutError } from "./broken-tool.ts";
+import { BrokenToolError, TimedOutError } from "../core/index.ts";
 import type { RunTool } from "./gate-types.ts";
 import { trackGroup } from "./track-group.ts";
 

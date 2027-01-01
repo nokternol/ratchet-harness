@@ -8,6 +8,7 @@ import {
 } from "../compiler/index.ts";
 import { PLANS_FOLDER } from "../core/index.ts";
 import { toolRunner } from "../gates/index.ts";
+import { commitNamed } from "../git/index.ts";
 import {
 	type ApprovedPlan,
 	namesFile,
@@ -41,18 +42,6 @@ const faultsIn = ({ words, slice }: Ticket): string[] => {
 	];
 };
 
-const commitNow = async ({
-	repoRoot,
-	timeoutMs,
-}: Place): Promise<string | undefined> => {
-	const { exitCode, stdout } = await toolRunner(timeoutMs)({
-		tool: "git",
-		args: ["rev-parse", "--verify", "--quiet", "HEAD"],
-		cwd: repoRoot,
-	});
-	return exitCode === 0 ? stdout.trim() : undefined;
-};
-
 /** Writes a ticket for each part of an approved plan, for people to read and for any session to build from. Asks no model, and posts nothing. */
 export const tickets = async (
 	target: string,
@@ -72,7 +61,7 @@ export const tickets = async (
 	if (!reading.ok || !tests.ok)
 		return refused(`The approved words of ${name} can no longer be read`);
 	const { execution_order: order, slices } = saved.value;
-	const commit = await commitNow(place);
+	const commit = await commitNamed(toolRunner(place.timeoutMs), repoRoot);
 	const approved: ApprovedPlan = {
 		name,
 		ask: reading.ask,

@@ -2,10 +2,10 @@ import type { LanguagePack } from "../core/index.ts";
 import {
 	type GateSetup,
 	type RunTool,
-	repoFiles,
 	runChecks,
 	withLock,
 } from "../gates/index.ts";
+import { repoFiles } from "../git/index.ts";
 import type { testWriter } from "../test-writer/index.ts";
 
 /** What writing tests needs, under the same lock as every other check. */

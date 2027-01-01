@@ -1,23 +1,30 @@
-import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { toolRunner } from "../../src/gates/index.ts";
+import { commitNamed, findLines, textAt } from "../../src/git/index.ts";
 import { drivenDesk } from "../../src/hitl/driven-desk.ts";
 import { tellWindow } from "../../src/hitl/driver-line.ts";
-import { aGitRepo, stageAll } from "../support/a-git-repo.ts";
 import { aRepo, putFile } from "../support/a-repo.ts";
 import { aWindow } from "../support/a-window.ts";
 
+vi.mock("../../src/git/index.ts");
+
+/** What src/a.ts held at the last commit. */
+const LAST = "one\ntwo\nthree\n";
 const asked = ["decide", "Limit", "Keep 100. Old ones go."];
 
-/** A window on a repo with one commit, driven from outside as another program would. */
+/** A window on a project with one commit, driven from outside as another program would. */
 const driving = async (socketPath = join(aRepo(), "w.sock")) => {
-	const repoRoot = aGitRepo({ "src/a.ts": "one\ntwo\nthree\n" });
-	stageAll(repoRoot);
-	const who = ["-c", "user.name=a", "-c", "user.email=a@b.c"];
-	execFileSync("git", [...who, "commit", "-qm", "First"], { cwd: repoRoot });
+	const repoRoot = aRepo();
+	putFile(repoRoot, "src/a.ts", LAST);
+	vi.mocked(commitNamed).mockImplementation(async (_run, _root, name) =>
+		name === "HEAD" ? "abc" : undefined,
+	);
+	vi.mocked(textAt).mockImplementation(async (_run, _root, _commit, path) =>
+		path === "src/a.ts" ? LAST : undefined,
+	);
 	let window: Awaited<ReturnType<typeof aWindow>>;
 	const request = {
 		repoRoot,
@@ -264,6 +271,8 @@ it("takes a question off the window for its own plan only", async () => {
 
 it("finds a name for the owner, and opens a place at its line", async () => {
 	const { window } = await driving();
+	const found = { path: "src/a.ts", line: 2, text: "two" };
+	vi.mocked(findLines).mockResolvedValue([found]);
 	window.says({ type: "FIND_NAME", name: "two" });
 	expect((await window.hears(2))[1]).toEqual({
 		...{ type: "SHOW_NAME", name: "two", more: 0 },

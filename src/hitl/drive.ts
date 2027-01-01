@@ -1,4 +1,5 @@
 import type { RunTool } from "../gates/index.ts";
+import { commitNamed, textAt } from "../git/index.ts";
 import type { Act } from "./driver-line.ts";
 import type { Decision, OpenDesk, Shown, ShownDecision } from "./hitl-types.ts";
 import { BesideSchema } from "./protocol.ts";
@@ -44,28 +45,14 @@ export const drive = ({ repoRoot, runTool, desk }: Driven): Act => {
 		desk.show(command);
 		return "shown";
 	};
-	const git = (...args: string[]) =>
-		runTool({ tool: "git", args, cwd: repoRoot });
-
 	const showFile = (text: string): string =>
 		shown({ type: "OPEN_FILE", ...readPlace(repoRoot, text) });
 
 	const showChange = async (path: string, commit = "HEAD"): Promise<string> => {
 		const after = read(path);
-		const found = await git(
-			...["rev-parse", "--verify", "--quiet", "--end-of-options"],
-			`${commit}^{commit}`,
-		);
-		if (found.exitCode !== 0) throw new Error(`There is no commit ${commit}`);
-		const at = found.stdout.trim();
-		const held = await git("ls-tree", "--name-only", at, "--", path);
-		if (held.exitCode !== 0) throw new Error(`git could not look for ${path}`);
-		if (held.stdout === "")
-			return shown({ type: "SHOW_DIFF", path, before: "", after });
-		const earlier = await git("show", `${at}:./${path}`);
-		if (earlier.exitCode !== 0)
-			throw new Error(`git could not read the earlier ${path}`);
-		const before = earlier.stdout;
+		const at = await commitNamed(runTool, repoRoot, commit);
+		if (!at) throw new Error(`There is no commit ${commit}`);
+		const before = (await textAt(runTool, repoRoot, at, path)) ?? "";
 		return shown({ type: "SHOW_DIFF", path, before, after });
 	};
 

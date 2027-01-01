@@ -1,4 +1,5 @@
-import { findLines, type RunTool } from "../gates/index.ts";
+import type { RunTool } from "../gates/index.ts";
+import { findLines } from "../git/index.ts";
 import { drive } from "./drive.ts";
 import { listenToDriver, refuseSecondWindow } from "./driver-line.ts";
 import type { DeskRequest, OpenDesk } from "./hitl-types.ts";

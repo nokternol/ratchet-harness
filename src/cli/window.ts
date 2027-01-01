@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { PLANS_FOLDER } from "../core/index.ts";
-import { repoFiles, toolRunner } from "../gates/index.ts";
+import { toolRunner } from "../gates/index.ts";
+import { repoFiles } from "../git/index.ts";
 import {
 	DRIVER_USE,
 	type DrivenDeskRequest,

@@ -1,5 +1,5 @@
 import type { WebSocket } from "ws";
-import type { FoundLine } from "../gates/index.ts";
+import type { FoundLine } from "../git/index.ts";
 import type { HarnessCommand } from "./protocol.ts";
 
 /** What the owner did with one decision. Only "approve" is approval. */

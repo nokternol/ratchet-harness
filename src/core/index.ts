@@ -1,5 +1,6 @@
 export { adviceOn, standingAdvice } from "./advice.ts";
 export { type Answer, ask, askForText } from "./ask.ts";
+export { BrokenToolError, TimedOutError } from "./broken-tool.ts";
 export { CONFIG_FILES, PACK_FILE, SETTINGS_FILE } from "./config-files.ts";
 export * from "./contracts.ts";
 export { hasCommand } from "./has-command.ts";
@@ -9,3 +10,4 @@ export { isOffLimits } from "./is-off-limits.ts";
 export { listenTo } from "./listen-to.ts";
 export { matchesPath } from "./matches-path.ts";
 export { PLANS_FOLDER } from "./plans-folder.ts";
+export type { RunTool, ToolCommand, ToolRun } from "./run-tool.ts";

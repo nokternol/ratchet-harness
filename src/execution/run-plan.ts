@@ -12,9 +12,9 @@ import {
 	type GateResult,
 	type PackFor,
 	type RunTool,
-	repoFiles,
 	runChecks,
 } from "../gates/index.ts";
+import { repoFiles } from "../git/index.ts";
 import { buildSlice } from "./build-slice.ts";
 import {
 	type AddTests,

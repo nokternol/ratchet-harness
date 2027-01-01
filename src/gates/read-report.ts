@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { BrokenToolError } from "./broken-tool.ts";
+import { BrokenToolError } from "../core/index.ts";
 
 export const readReport = <T>(
 	tool: string,

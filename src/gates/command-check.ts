@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { z } from "zod";
 import type { FailureItem, GateAdapter } from "../core/index.ts";
-import { BrokenToolError } from "./broken-tool.ts";
+import { BrokenToolError } from "../core/index.ts";
 import { gateResult } from "./gate-result.ts";
 import type { GateSetup } from "./gate-types.ts";
 

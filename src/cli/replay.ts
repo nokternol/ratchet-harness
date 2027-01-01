@@ -8,7 +8,8 @@ import {
 	layOutCopy,
 	summaryOf,
 } from "../diagnostics/index.ts";
-import { type RunTool, repoFiles, toolRunner } from "../gates/index.ts";
+import { type RunTool, toolRunner } from "../gates/index.ts";
+import { commitNamed, repoFiles, startRepo, textAt } from "../git/index.ts";
 import { type Replayed, readStart, traceFolder } from "../look-back/index.ts";
 import type { Ending, Place } from "./command-types.ts";
 import { run } from "./run.ts";
@@ -59,19 +60,16 @@ const copyBefore = async (
 		writeFileSync(join(copy, path), text);
 	};
 	try {
-		await runTool({ tool: "git", args: ["init", "-q"], cwd: copy });
+		await startRepo(runTool, copy);
 		if (start) {
 			for (const [path, text] of Object.entries(start))
 				if (text !== null) put(path, text);
 			return copy;
 		}
-		for (const path of own) {
-			const { exitCode, stdout } = await runTool({
-				tool: "git",
-				args: ["show", `HEAD:./${path}`],
-				cwd: repoRoot,
-			});
-			if (exitCode === 0) put(path, stdout);
+		const commit = await commitNamed(runTool, repoRoot);
+		for (const path of commit ? own : []) {
+			const text = await textAt(runTool, repoRoot, commit ?? "", path);
+			if (text !== undefined) put(path, text);
 		}
 		return copy;
 	} catch (error) {

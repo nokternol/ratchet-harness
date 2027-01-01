@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
+import { TimedOutError } from "../../src/core/broken-tool.ts";
 import { buildSlice } from "../../src/execution/build-slice.ts";
 import type { TryRecord } from "../../src/execution/execution-types.ts";
-import { TimedOutError } from "../../src/gates/broken-tool.ts";
 import { aBuild, FAILED, PASSED } from "../support/a-build.ts";
 import { aModel } from "../support/a-model.ts";
 

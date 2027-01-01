@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { BrokenToolError } from "./broken-tool.ts";
-import type { RunTool } from "./gate-types.ts";
+import type { RunTool } from "../core/index.ts";
+import { contentHashes, deletedFiles, repoFiles } from "../git/index.ts";
 
 const stable = (value: unknown): string => {
 	if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
@@ -22,24 +22,6 @@ const linkTarget = (path: string): string | undefined =>
 		? readlinkSync(path)
 		: undefined;
 
-const contentHashes = async (
-	runTool: RunTool,
-	repoRoot: string,
-	paths: readonly string[],
-): Promise<[path: string, hash: string][]> => {
-	if (paths.length === 0) return [];
-	const { exitCode, stdout } = await runTool({
-		tool: "git",
-		args: ["hash-object", "--", ...paths],
-		cwd: repoRoot,
-	});
-	if (exitCode !== 0) {
-		throw new BrokenToolError("git", "it could not hash the files");
-	}
-	const hashes = stdout.trim().split("\n");
-	return paths.map((path, index) => [path, hashes[index] ?? "deleted"]);
-};
-
 export const projectKey = async (
 	runTool: RunTool,
 	repoRoot: string,
@@ -47,25 +29,10 @@ export const projectKey = async (
 	/** Files that decide nothing. */
 	leaveOut: readonly string[] = [],
 ): Promise<string> => {
-	const result = await runTool({
-		tool: "git",
-		args: ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-		cwd: repoRoot,
-	});
-	if (result.exitCode !== 0) {
-		throw new BrokenToolError("git", "it could not list the files");
-	}
-	const counts = (path: string) => path !== "" && !leaveOut.includes(path);
-	const paths = result.stdout.split("\0").filter(counts).sort();
-	const deletedResult = await runTool({
-		tool: "git",
-		args: ["ls-files", "--deleted", "-z"],
-		cwd: repoRoot,
-	});
-	if (deletedResult.exitCode !== 0) {
-		throw new BrokenToolError("git", "it could not list the files");
-	}
-	const deleted = new Set(deletedResult.stdout.split("\0").filter(counts));
+	const counts = (path: string) => !leaveOut.includes(path);
+	const paths = [...(await repoFiles(runTool, repoRoot))].filter(counts).sort();
+	const gone = await deletedFiles(runTool, repoRoot);
+	const deleted = new Set(gone.filter(counts));
 	const hash = createHash("sha256").update(stable(settings));
 	for (const path of deleted) hash.update(path).update("\0deleted\0");
 	const presentPaths: string[] = [];

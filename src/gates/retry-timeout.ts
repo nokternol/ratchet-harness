@@ -1,4 +1,4 @@
-import { TimedOutError } from "./broken-tool.ts";
+import { TimedOutError } from "../core/index.ts";
 
 export const retryTimeout = async <T>(run: () => Promise<T>): Promise<T> => {
 	try {

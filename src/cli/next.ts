@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { compileSlices, PlanIdSchema, readWords } from "../compiler/index.ts";
 import { isOffLimits } from "../core/index.ts";
 import { SliceSandbox } from "../execution/index.ts";
-import { findLines, repoFiles, toolRunner } from "../gates/index.ts";
+import { toolRunner } from "../gates/index.ts";
+import { findLines, repoFiles } from "../git/index.ts";
 import { readPlace, type Short, tellWindow } from "../hitl/index.ts";
 import { userModels } from "../models/index.ts";
 import {

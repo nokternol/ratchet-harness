@@ -7,7 +7,8 @@ import {
 	writePlan,
 } from "../compiler/index.ts";
 import type { CompiledSlice, ExecutionPlan } from "../core/index.ts";
-import { repoFiles, toolRunner } from "../gates/index.ts";
+import { toolRunner } from "../gates/index.ts";
+import { repoFiles } from "../git/index.ts";
 import { strongestOf, userModels } from "../models/index.ts";
 import {
 	type Draft,

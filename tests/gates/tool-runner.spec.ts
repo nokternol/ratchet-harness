@@ -29,3 +29,10 @@ it("keeps all of a long output", async () => {
 	);
 	expect(run.stdout.length).toBe(3_000_000);
 });
+
+it("stops a program that has said all that is wanted", async () => {
+	const { exitCode, stdout } = await toolRunner(10_000)({
+		...{ tool: "yes", args: [], cwd: "/", mostOutput: 1000 },
+	});
+	expect([exitCode, stdout.length >= 1000]).toEqual([0, true]);
+});

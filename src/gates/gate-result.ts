@@ -1,5 +1,5 @@
 import type { FailureItem } from "../core/index.ts";
-import { BrokenToolError } from "./broken-tool.ts";
+import { BrokenToolError } from "../core/index.ts";
 import { buildFailurePacket } from "./failure-packet.ts";
 import type { GateResult } from "./gate-types.ts";
 

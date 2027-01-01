@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PlanIdSchema } from "../compiler/index.ts";
 import { toolRunner } from "../gates/index.ts";
+import { changedSince } from "../git/index.ts";
 import {
 	namesFile,
 	PICKUP_GUIDANCE,
@@ -23,18 +24,9 @@ const sinceThen = async (
 	const unknown =
 		"This copy of the project does not have the commit that the ticket was made from, so every file it names may have changed.";
 	if (!made_at) return unknown;
-	const { exitCode, stdout } = await toolRunner(timeoutMs)({
-		tool: "git",
-		args: [
-			...["diff", "--name-only", "--no-renames", "-z"],
-			...["--end-of-options", made_at, "--"],
-		],
-		cwd: repoRoot,
-	});
-	if (exitCode !== 0) return unknown;
-	const changed = stdout
-		.split("\0")
-		.filter((path) => path && namesFile(words, path));
+	const since = await changedSince(toolRunner(timeoutMs), repoRoot, made_at);
+	if (!since) return unknown;
+	const changed = since.filter((path) => namesFile(words, path));
 	return changed.length > 0
 		? `Changed since the ticket was made: ${changed.join(", ")}`
 		: "No file that it names has changed since the ticket was made.";

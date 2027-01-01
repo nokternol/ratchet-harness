@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { SETTINGS_FILE } from "../core/index.ts";
-import { repoFiles, toolRunner } from "../gates/index.ts";
+import { toolRunner } from "../gates/index.ts";
+import { repoFiles } from "../git/index.ts";
 import { userModels } from "../models/index.ts";
 import type { Ending, Place } from "./command-types.ts";
 import { isLanguagePack, loadPack, SETTINGS_FORM } from "./load-pack.ts";

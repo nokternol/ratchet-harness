@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { BrokenToolError, TimedOutError } from "../../src/gates/broken-tool.ts";
+import { BrokenToolError, TimedOutError } from "../../src/core/broken-tool.ts";
 import { retryTimeout } from "../../src/gates/retry-timeout.ts";
 
 const slow = new TimedOutError("vitest", "it was stopped after 5 ms");

@@ -1,52 +1,63 @@
-import { rmSync } from "node:fs";
-import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { projectKey } from "../../src/gates/project-key.ts";
-import { toolRunner } from "../../src/gates/tool-runner.ts";
-import { aGitRepo } from "../support/a-git-repo.ts";
-import { aRepo, putFile } from "../support/a-repo.ts";
+import { contentHashes } from "../../src/git/index.ts";
+import { gitKnows } from "../support/a-git-answer.ts";
 
-const keyOf = (root: string, settings: unknown = {}) =>
-	projectKey(toolRunner(10_000), root, settings);
-const files = { "src/a.ts": "one", ".gitignore": "out/\n" };
+vi.mock("../../src/git/index.ts");
 
-it("is the same for the same files, in any folder", async () => {
-	expect(await keyOf(aGitRepo(files))).toBe(await keyOf(aGitRepo(files)));
+const files = { "src/a.ts": "one", "src/b.ts": "two" };
+const keyOf = (
+	holds: Readonly<Record<string, string>>,
+	{
+		gone = [],
+		settings = {},
+		leaveOut = [],
+	}: {
+		readonly gone?: readonly string[];
+		readonly settings?: unknown;
+		readonly leaveOut?: readonly string[];
+	} = {},
+) => {
+	gitKnows(holds, gone);
+	return projectKey(
+		async () => ({ exitCode: 0, stdout: "" }),
+		"/project",
+		settings,
+		leaveOut,
+	);
+};
+
+it("is the same for the same files, in any order", async () => {
+	const turned = { "src/b.ts": "two", "src/a.ts": "one" };
+	expect(await keyOf(files)).toBe(await keyOf(turned));
 });
 
 it.each([
-	{ change: "a file is edited", path: "src/a.ts" },
-	{ change: "a file is added", path: "src/b.ts" },
-])("changes when $change", async ({ path }) => {
-	const root = aGitRepo(files);
-	const before = await keyOf(root);
-	putFile(root, path, "two");
-	expect(await keyOf(root)).not.toBe(before);
+	["a file is edited", { ...files, "src/a.ts": "two" }, {}],
+	["a file is added", { ...files, "src/c.ts": "" }, {}],
+	["a new file is gone", { "src/b.ts": "two" }, {}],
+	["a tracked file is gone", { "src/b.ts": "two" }, { gone: ["src/a.ts"] }],
+	["a setting changes", files, { settings: { scope: "all" } }],
+])("changes when %s", async (_, holds, more) => {
+	expect(await keyOf(holds, more)).not.toBe(await keyOf(files));
 });
 
-it("changes when a file is deleted", async () => {
-	const root = aGitRepo(files);
-	const before = await keyOf(root);
-	rmSync(join(root, "src/a.ts"));
-	expect(await keyOf(root)).not.toBe(before);
-});
-
-it("changes when a setting changes", async () => {
-	const root = aGitRepo(files);
-	expect(await keyOf(root, { scope: "all" })).not.toBe(
-		await keyOf(root, { scope: "changed" }),
+it("changes when a file is edited after another has gone", async () => {
+	const gone = ["src/a.ts"];
+	expect(await keyOf({ "src/b.ts": "three" }, { gone })).not.toBe(
+		await keyOf({ "src/b.ts": "two" }, { gone }),
 	);
 });
 
-it("stays the same when a file git ignores changes", async () => {
-	const root = aGitRepo(files);
-	const before = await keyOf(root);
-	putFile(root, "out/report.json", "new");
-	expect(await keyOf(root)).toBe(before);
+it("stays the same when a file that decides nothing changes", async () => {
+	const leaveOut = ["src/b.ts"];
+	expect(await keyOf({ ...files, "src/b.ts": "new" }, { leaveOut })).toBe(
+		await keyOf(files, { leaveOut }),
+	);
 });
 
-it("refuses a folder that git does not know", async () => {
-	await expect(keyOf(aRepo())).rejects.toThrow(
-		"git: it could not list the files",
-	);
+it("asks for the hashes of all the files at once", async () => {
+	vi.mocked(contentHashes).mockClear();
+	await keyOf(files);
+	expect(contentHashes).toHaveBeenCalledTimes(1);
 });

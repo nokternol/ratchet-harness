@@ -1,4 +1,4 @@
-import type { FoundLine } from "../gates/index.ts";
+import type { FoundLine } from "../git/index.ts";
 
 /** What a reviewer may be shown beyond what it was sent. */
 export interface Looking {
